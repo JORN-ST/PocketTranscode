@@ -28,3 +28,5 @@ For a universal APK omit both ABI restrictions. APKs are in app/build/outputs/ap
 ## Dependencies
 
 [FFmpeg 8.1.4 source](https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz), unmodified, LGPL 2.1 or later. See scripts/ffmpeg.sh for the exact build and checksum. The build does not enable GPL or nonfree components. Rebuild the static libraries with your changes and relink using the commands above. Relinking and reverse engineering for debugging modifications to LGPL components are permitted. See [LGPL](LGPL-2.1.txt).
+
+[Changelog](CHANGELOG.md) · [Device measurements](docs/MOTOROLA.md)
