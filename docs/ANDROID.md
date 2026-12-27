@@ -11,3 +11,7 @@ Wydanie testowe dla ARMv7 + NEON. Nie wymaga Termuksa. Zainstaluj APK z wydania 
 ## Zakres weryfikacji
 
 Przetestowano silnik na fizycznym telefonie z Androidem 14, zbudowano APK i uruchomiono testy poleceń FFmpeg na Linuksie. Interfejs po instalacji, powiadomienia i przesyłanie plików przez uwierzytelnioną sesję aplikacji wymagają testu na urządzeniu. Wersja eksperymentalna. Szczegóły w raporcie MOTOROLA.md.
+
+## 0.6.1 • Motyw systemowy
+
+PocketTranscode stosuje ustawienie jasnego lub ciemnego motywu Androida, również po zmianie w trakcie pracy. Na telefonie otwórz Ustawienia → Wyświetlacz → Ciemny motyw. Nie trzeba zmieniać ustawień w aplikacji. Kolory motywu dotyczą interfejsu. Kolory eksportowanego filmu zależą od wybranego filtra.

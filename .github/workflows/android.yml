@@ -1,7 +1,7 @@
 name: Android
 on:
   push:
-    branches: [main, android-0.2, android-0.3, android-0.4, android-0.5, android-0.6]
+    branches: [main, android-0.2, android-0.3, android-0.4, android-0.5, android-0.6, android-0.6.1]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -25,7 +25,7 @@ jobs:
           java-version: 17
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -y nasm ffmpeg
+          sudo apt-get install -y nasm ffmpeg acl python3-pil
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;30.0.16248370' 'cmake;3.31.6'
       - uses: actions/cache@v4
         id: libs
@@ -46,3 +46,21 @@ jobs:
         with:
           name: PocketTranscode-${{ matrix.abi }}
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Allow the ephemeral runner to use KVM
+        if: matrix.abi == 'x86_64'
+        run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+      - name: Check system light and dark modes on Android 14
+        if: matrix.abi == 'x86_64'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          profile: pixel_4
+          disable-animations: true
+          script: bash scripts/test-themes.sh
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.abi == 'x86_64'
+        with:
+          name: Studio-themes
+          path: theme-results/

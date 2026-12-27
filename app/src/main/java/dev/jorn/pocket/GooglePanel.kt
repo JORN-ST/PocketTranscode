@@ -13,7 +13,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.credentials.*
 import com.google.android.gms.auth.api.identity.*
@@ -118,17 +117,17 @@ internal fun ComponentActivity.GooglePanel(result:Uri?,busy:Boolean) {
             OutlinedButton(onClick={choose(result)},enabled=enabled,modifier=Modifier.fillMaxWidth()){
                 Text("Zapisz kopię • wybierz Dysk Google")
             }
-            Text("Wybierz Dysk w menu lokalizacji, a następnie konto i folder.",color=Color.LightGray)
+            Text("Wybierz Dysk w menu lokalizacji, a następnie konto i folder.",color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         TextButton(onClick={expanded=!expanded}){
             Text(if(expanded) "Konto Google  −" else "Konto Google  +")
         }
         if(expanded){
             if(clientId.isBlank()){
-                Text("Logowanie w aplikacji wymaga konfiguracji OAuth. Możesz użyć konta w systemowym selektorze Dysku.",color=Color.LightGray)
+                Text("Logowanie w aplikacji wymaga konfiguracji OAuth. Możesz użyć konta w systemowym selektorze Dysku.",color=MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 val current=email
-                if(current!=null) Text(current,color=Color.White)
+                if(current!=null) Text(current,color=MaterialTheme.colorScheme.onSurface)
                 OutlinedButton(enabled=enabled,onClick={
                     processing=true
                     scope.launch {
@@ -180,6 +179,6 @@ internal fun ComponentActivity.GooglePanel(result:Uri?,busy:Boolean) {
                 }
             }
         }
-        if(status.isNotBlank()) Text(status,color=Color.LightGray)
+        if(status.isNotBlank()) Text(status,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

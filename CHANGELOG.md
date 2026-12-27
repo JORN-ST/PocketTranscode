@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1 — System themes
+
+- Studio now follows the Android light or dark setting, including the launch window, account controls, filters and export summary.
+- Updated the palette, selected controls, accessibility roles and contrast. The header now displays the actual app version. Video colors and conversion settings are unchanged.
+- Added contrast assertions and an Android 14 emulator test that switches light → dark → light.
+
 ## 0.6 — Google Drive export
 
 - Added explicit handoff to the Android Google Drive app and a system document picker with background copying, progress and cancellation.

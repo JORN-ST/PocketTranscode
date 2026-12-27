@@ -1,4 +1,4 @@
-# PocketTranscode · Android 0.6
+# PocketTranscode · Android 0.6.1
 
 Android converter with offline local processing and optional SSH export. Kotlin and Compose for the app, C++20 with static FFmpeg libraries for video and audio. No Termux, Python or external executables needed on the phone. For the historical CLI see [v0.1](https://github.com/JORN-ST/PocketTranscode/releases/tag/v0.1).
 
@@ -46,3 +46,7 @@ Run the JVM command integration tests on Linux with the distribution FFmpeg pack
 ## Google Drive · 0.6
 
 After conversion, use the Drive app or Android's document picker. The local result remains on your device. Verify cloud synchronization in Drive. The default preview has no embedded OAuth client. Optional in-app Google sign-in and direct uploads require developer setup. See [Drive integration](docs/GOOGLE_DRIVE.md).
+
+## Studio appearance
+
+The editor follows Android light/dark mode automatically. The Android 14 emulator workflow verifies light, dark and restored light mode and saves screenshots as Studio-themes.

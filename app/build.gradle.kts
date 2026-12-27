@@ -10,8 +10,8 @@ android {
         applicationId = "dev.jorn.pocket"
         minSdk = 29
         targetSdk = 37
-        versionCode = 6
-        versionName = "0.6"
+        versionCode = 7
+        versionName = "0.6.1"
         val client = providers.gradleProperty("googleWebClientId").orElse(providers.environmentVariable("GOOGLE_WEB_CLIENT_ID")).getOrElse("")
         require(client.isEmpty() || client.matches(Regex("[a-zA-Z0-9_-]+[.]apps[.]googleusercontent[.]com")))
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$client\"")

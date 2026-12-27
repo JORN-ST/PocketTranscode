@@ -18,18 +18,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 
 private val ice=Color(0xFF82FAD4)
-private val violet=Color(0xFFA8A2FF)
+
 private val abyss=Color(0xFF0C121E)
 
 @Composable
 fun StudioPreview(image:ImageBitmap?,effect:ColorFilter?,duration:Long,selected:Boolean,
                   enabled:Boolean,click:()->Unit) {
     var position by remember(image){mutableFloatStateOf(.44f)}
+    val colors=MaterialTheme.colorScheme
     val compare=effect!=null && image!=null
     val modifier=Modifier.fillMaxWidth().aspectRatio(if(selected)1.74f else 1.53f)
         .clip(RoundedCornerShape(24.dp))
-        .background(Brush.linearGradient(listOf(Color(0xFF263455),Color(0xFF172134),Color(0xFF173939))))
-        .border(1.dp,Color.White.copy(.12f),RoundedCornerShape(24.dp))
+        .background(Brush.linearGradient(listOf(colors.secondaryContainer,colors.surface,colors.primaryContainer)))
+        .border(1.dp,colors.outlineVariant,RoundedCornerShape(24.dp))
     Box(modifier.then(if(compare) Modifier.pointerInput(image) {
         detectHorizontalDragGestures { event,_ ->
             event.consume()
@@ -56,18 +57,18 @@ fun StudioPreview(image:ImageBitmap?,effect:ColorFilter?,duration:Long,selected:
         if(!selected){
             Canvas(Modifier.matchParentSize()){
                 for(i in 0..5){
-                    drawCircle(violet.copy(.15f),size.width*(.21f+i*.052f),Offset(0f,size.height),
+                    drawCircle(colors.secondary.copy(.15f),size.width*(.21f+i*.052f),Offset(0f,size.height),
                         style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
-                    drawCircle(ice.copy(.13f),size.width*(.21f+i*.052f),Offset(size.width,0f),
+                    drawCircle(colors.primary.copy(.13f),size.width*(.21f+i*.052f),Offset(size.width,0f),
                         style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
                 }
             }
             Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
-                Box(Modifier.size(58.dp).background(ice,CircleShape),contentAlignment=Alignment.Center){
-                    Text("+",fontSize=34.sp,color=abyss)
+                Box(Modifier.size(58.dp).background(colors.primary,CircleShape),contentAlignment=Alignment.Center){
+                    Text("+",fontSize=34.sp,color=colors.onPrimary)
                 }
-                Text("Wybierz film",fontWeight=FontWeight.Bold,color=Color.White,fontSize=22.sp)
-                Text("Oryginał pozostanie bez zmian",fontSize=13.sp,color=Color.White.copy(.7f))
+                Text("Wybierz film",fontWeight=FontWeight.Bold,color=colors.onSurface,fontSize=22.sp)
+                Text("Oryginał pozostanie bez zmian",fontSize=13.sp,color=colors.onSurfaceVariant)
             }
         } else {
             if(!compare) Text("▶",fontSize=21.sp,color=Color.White,
@@ -76,7 +77,7 @@ fun StudioPreview(image:ImageBitmap?,effect:ColorFilter?,duration:Long,selected:
         }
     }
     if(compare) Row(verticalAlignment=Alignment.CenterVertically){
-        Text("Porównaj",color=ice,fontSize=13.sp)
+        Text("Porównaj",color=colors.primary,fontSize=13.sp)
         Slider(position,{position=it},Modifier.weight(1f).padding(horizontal=10.dp).semantics{contentDescription="Położenie podziału przed i po"})
         TextButton(onClick=click,enabled=enabled){ Text("Oryginał ▶") }
     }
@@ -89,7 +90,7 @@ fun StudioPreview(image:ImageBitmap?,effect:ColorFilter?,duration:Long,selected:
 
 @Composable fun ExportStrip(target:String,summary:String) {
     Row(Modifier.fillMaxWidth().padding(top=10.dp),horizontalArrangement=Arrangement.SpaceBetween){
-        Text(target,color=violet,fontSize=12.sp,fontWeight=FontWeight.SemiBold)
-        Text(summary,color=ice,fontSize=12.sp,fontWeight=FontWeight.Medium)
+        Text(target,color=MaterialTheme.colorScheme.secondary,fontSize=12.sp,fontWeight=FontWeight.SemiBold)
+        Text(summary,color=MaterialTheme.colorScheme.primary,fontSize=12.sp,fontWeight=FontWeight.Medium)
     }
 }

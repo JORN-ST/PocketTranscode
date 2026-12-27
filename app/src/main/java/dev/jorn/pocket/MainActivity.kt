@@ -14,6 +14,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,18 +35,10 @@ import kotlin.math.*
 val extensions=listOf("mp4","mov","mkv")
 val types=listOf("video/mp4","video/quicktime","video/x-matroska")
 fun megabytes(bytes:Long)="%.1f MB".format(bytes/1e6)
-private val mint=Color(0xFF80F2CB)
-private val ink=Color(0xFF0B121B)
-private val dim=Color(0xFFA9BAC9)
-private val slate=Color(0xFF1F2C3B)
 private val shape=RoundedCornerShape(14.dp)
 private val effects=listOf("Brak","Mono","Sepia","Negatyw","Kontrast")
 private val codecs=listOf("Auto","H.264","HEVC","CPU • MPEG-4")
 private val sizes=listOf(854,1280,1920,16384)
-private val palette=darkColorScheme(primary=mint,onPrimary=ink,background=ink,
-    surface=slate,onSurface=Color.White,secondaryContainer=mint,
-    onSecondaryContainer=ink,outline=Color(0xFF52676D))
-
 private data class Clip(val name:String="",val bytes:Long=0,val w:Int=0,val h:Int=0,
     val seconds:Long=0,val image:ImageBitmap?=null) {
     fun dimensions(limit:Int):String {
@@ -74,7 +69,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { MaterialTheme(colorScheme=palette) { Converter() } }
+        setContent { PocketTheme { Converter() } }
     }
     private fun readClip(uri:Uri):Clip {
         var name="Film"
@@ -101,6 +96,7 @@ class MainActivity : ComponentActivity() {
         }
     }
     @Composable private fun Converter() {
+        val colors=MaterialTheme.colorScheme
         var input by rememberSaveable { mutableStateOf<Uri?>(null) }
         var mode by rememberSaveable { mutableIntStateOf(0) }
         var format by rememberSaveable { mutableIntStateOf(0) }
@@ -138,11 +134,13 @@ class MainActivity : ComponentActivity() {
         val notify=rememberLauncherForActivityResult(RequestPermission()) {}
         val enabled=!state.busy
         val estimate=if(clip.seconds>0) "  ·  ≈ "+megabytes(((rate+.128)*125000*clip.seconds).toLong()) else ""
-        Column(Modifier.fillMaxSize().background(ink).safeDrawingPadding().imePadding().padding(horizontal=18.dp)) {
+        Column(Modifier.fillMaxSize().background(colors.background).safeDrawingPadding().imePadding().padding(horizontal=18.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
                 Image(androidx.compose.ui.res.painterResource(R.drawable.brand),null,Modifier.size(34.dp))
-                Text("  PocketTranscode",fontWeight=FontWeight.Bold,fontSize=21.sp,color=Color.White,modifier=Modifier.weight(1f))
-                Text("STUDIO   /   0.6",color=mint,fontSize=11.sp,letterSpacing=1.sp)
+                Text("  PocketTranscode",fontWeight=FontWeight.Bold,fontSize=21.sp,color=MaterialTheme.colorScheme.onSurface,modifier=Modifier.weight(1f))
+                Text("v"+BuildConfig.VERSION_NAME,color=colors.onSecondaryContainer,
+                    fontWeight=FontWeight.Bold,fontSize=12.sp,
+                    modifier=Modifier.background(colors.secondaryContainer,shape).padding(horizontal=10.dp,vertical=5.dp))
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -151,15 +149,15 @@ class MainActivity : ComponentActivity() {
                 }
                 if(input!=null) Row(verticalAlignment=Alignment.CenterVertically){
                     Column(Modifier.weight(1f)){
-                        Text(clip.name,color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Bold)
-                        Text(clip.dimensions(16384)+(if(clip.bytes>0)"  ·  "+megabytes(clip.bytes) else ""),color=dim,fontSize=14.sp)
+                        Text(clip.name,color=MaterialTheme.colorScheme.onSurface,maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Bold)
+                        Text(clip.dimensions(16384)+(if(clip.bytes>0)"  ·  "+megabytes(clip.bytes) else ""),color=colors.onSurfaceVariant,fontSize=14.sp)
                     }
                     TextButton({picker.launch(arrayOf("video/*"))},enabled=enabled){Text("Zmień")}
                 }
                 GooglePanel(state.result,state.busy)
                 Options(listOf("Telefon","Komputer"),if(remote)1 else 0,enabled){ remote=it==1 }
                 if(remote){
-                    Text("Cały film zostanie wysłany przez SFTP. Wybierz zaufany klucz serwera.",color=dim)
+                    Text("Cały film zostanie wysłany przez SFTP. Wybierz zaufany klucz serwera.",color=colors.onSurfaceVariant)
                     OutlinedButton({pairing.launch(arrayOf("*/*"))},enabled=enabled){Text(peer?.ip?:"Wczytaj klucz hosta SSH")}
                     OutlinedTextField(user,{user=it},label={Text("Użytkownik SSH")},singleLine=true,enabled=enabled)
                     OutlinedTextField(password,{password=it},label={Text("Hasło SSH • jednorazowo")},singleLine=true,
@@ -167,7 +165,7 @@ class MainActivity : ComponentActivity() {
                 }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                     Label("Profil")
-                    Text("Rozmiar i bitrate",color=dim,fontSize=12.sp)
+                    Text("Rozmiar i bitrate",color=colors.onSurfaceVariant,fontSize=12.sp)
                 }
                 Options(listOf("Mały","Balans","Jakość"),when {
                     size==0&&rate==1f -> 0
@@ -186,50 +184,50 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                HorizontalDivider(color=slate)
+                HorizontalDivider(color=colors.outlineVariant)
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                     Label("Rozdzielczość")
-                    Text(clip.dimensions(sizes[size]),color=mint,fontWeight=FontWeight.Bold)
+                    Text(clip.dimensions(sizes[size]),color=colors.primary,fontWeight=FontWeight.Bold)
                 }
                 Options(listOf("480p","720p","1080p","Oryginał"),size,enabled){size=it}
                 Label("Filtry")
                 Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
                     effects.forEachIndexed{i,title->
-                        Column(Modifier.weight(1f).clickable(enabled=enabled){effect=i},horizontalAlignment=Alignment.CenterHorizontally){
-                            Box(Modifier.fillMaxWidth().aspectRatio(1.12f).clip(shape).background(slate)
-                                .border(if(effect==i) 2.dp else 0.dp,if(effect==i) mint else slate,shape),contentAlignment=Alignment.Center){
+                        Column(Modifier.weight(1f).selectable(effect==i,enabled,Role.RadioButton){effect=i},horizontalAlignment=Alignment.CenterHorizontally){
+                            Box(Modifier.fillMaxWidth().aspectRatio(1.12f).clip(shape).background(colors.surfaceVariant)
+                                .border(if(effect==i) 3.dp else 1.dp,if(effect==i) colors.primary else colors.surfaceVariant,shape),contentAlignment=Alignment.Center){
                                 clip.image?.let{Image(it,null,Modifier.fillMaxSize().padding(3.dp).clip(shape),
-                                    contentScale=ContentScale.Crop,colorFilter=tint(i))}?:Text("◉",color=dim)
+                                    contentScale=ContentScale.Crop,colorFilter=tint(i))}?:Text("◉",color=colors.onSurfaceVariant)
                             }
-                            Text(title,fontSize=11.sp,color=if(effect==i) mint else dim)
+                            Text(title,fontSize=11.sp,color=if(effect==i) colors.primary else colors.onSurfaceVariant)
                         }
                     }
                 }
-                HorizontalDivider(color=slate)
+                HorizontalDivider(color=colors.outlineVariant)
                 Row(Modifier.fillMaxWidth().clickable{advanced=!advanced}.padding(vertical=8.dp),
                     horizontalArrangement=Arrangement.SpaceBetween){
-                    Label("Zaawansowane");Text(if(advanced)"−" else "+",color=mint)
+                    Label("Zaawansowane");Text(if(advanced)"−" else "+",color=colors.primary)
                 }
                 if(advanced){
-                    Text("Bitrate · ${rate.toInt()} Mb/s",color=Color.White)
+                    Text("Bitrate · ${rate.toInt()} Mb/s",color=MaterialTheme.colorScheme.onSurface)
                     Slider(value=rate,onValueChange={rate=it},valueRange=1f..20f,steps=18,enabled=enabled)
                     if(!remote) Row(verticalAlignment=Alignment.CenterVertically) {
-                        Text("Skalowanie Vulkan • eksperymentalne",color=dim,modifier=Modifier.weight(1f))
+                        Text("Skalowanie Vulkan • eksperymentalne",color=colors.onSurfaceVariant,modifier=Modifier.weight(1f))
                         Switch(vk,{vk=it},enabled=enabled)
                     }
-                    Text(if(remote)"Komputer • FFmpeg, kodowanie CPU, dźwięk AAC stereo." else "Auto wybiera H.264, awaryjnie MPEG-4 na CPU. Dźwięk AAC stereo.",color=dim)
+                    Text(if(remote)"Komputer • FFmpeg, kodowanie CPU, dźwięk AAC stereo." else "Auto wybiera H.264, awaryjnie MPEG-4 na CPU. Dźwięk AAC stereo.",color=colors.onSurfaceVariant)
                 }
                 Spacer(Modifier.height(6.dp))
             }
-            HorizontalDivider(color=slate)
+            HorizontalDivider(color=colors.outlineVariant)
             ExportStrip(if(remote)"KOMPUTER" else "TELEFON",
                 extensions[format].uppercase()+"   /   "+clip.dimensions(sizes[size])+"   /   "+rate.toInt()+" Mb/s")
             if(state.busy) LinearProgressIndicator(progress={state.percent/100f},modifier=Modifier.fillMaxWidth())
-            if(state.info.isNotBlank()) Text(state.info,color=if(state.info.startsWith("Błąd")) Color(0xFFFF9E94) else dim,fontSize=12.sp,maxLines=3)
+            if(state.info.isNotBlank()) Text(state.info,color=if(state.info.startsWith("Błąd")) colors.error else colors.onSurfaceVariant,fontSize=12.sp,maxLines=3)
             state.result?.let { uri ->
                 TextButton({play(uri)}){Text("Odtwórz wynik • eksport do Dysku pod podglądem")}
             }
-            Button(enabled=state.busy||(input!=null && (!remote || (peer!=null && user.matches(Regex("[a-zA-Z0-9_.-]+")) && password.isNotEmpty()))),shape=shape,modifier=Modifier.fillMaxWidth().padding(vertical=10.dp).height(54.dp),
+            Button(colors=if(state.busy) ButtonDefaults.buttonColors(containerColor=colors.error,contentColor=colors.onError) else ButtonDefaults.buttonColors(),enabled=state.busy||(input!=null && (!remote || (peer!=null && user.matches(Regex("[a-zA-Z0-9_.-]+")) && password.isNotEmpty()))),shape=shape,modifier=Modifier.fillMaxWidth().padding(vertical=10.dp).height(54.dp),
                 onClick={
                     val service=Intent(this@MainActivity,ConversionService::class.java)
                     if(state.busy) startService(service.setAction("cancel"))
@@ -251,13 +249,21 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable private fun Label(s:String){Text(s,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=17.sp)}
+@Composable private fun Label(s:String){Text(s,color=MaterialTheme.colorScheme.onSurface,fontWeight=FontWeight.SemiBold,fontSize=17.sp)}
 @Composable private fun Options(items:List<String>,selected:Int,enabled:Boolean,onPick:(Int)->Unit){
-    Row(Modifier.fillMaxWidth().clip(shape).background(slate),horizontalArrangement=Arrangement.spacedBy(1.dp)){
-        items.forEachIndexed{i,title->
-            Box(Modifier.weight(1f).background(if(selected==i) mint else slate,shape)
-                .clickable(enabled=enabled){onPick(i)}.heightIn(min=44.dp),contentAlignment=Alignment.Center){
-                Text(title,color=if(selected==i) ink else Color.White,fontWeight=FontWeight.SemiBold,fontSize=14.sp)
+    val colors=MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().selectableGroup().clip(shape)
+        .background(colors.surfaceVariant).padding(4.dp),
+        horizontalArrangement=Arrangement.spacedBy(3.dp)) {
+        items.forEachIndexed { index,title ->
+            val active=selected==index
+            val fill=if(active) colors.primary else Color.Transparent
+            val foreground=if(active) colors.onPrimary else colors.onSurface
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(fill)
+                .selectable(active,enabled,Role.RadioButton){onPick(index)}
+                .heightIn(min=48.dp).padding(horizontal=2.dp),contentAlignment=Alignment.Center) {
+                Text(title,color=foreground,fontWeight=if(active) FontWeight.Bold else FontWeight.Medium,
+                    fontSize=14.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
     }
