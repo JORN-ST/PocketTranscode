@@ -115,6 +115,19 @@ class MainActivity : ComponentActivity() {
             val uri=input?:return@produceState
             value=withContext(Dispatchers.IO){runCatching{readClip(uri)}.getOrDefault(Clip("Film"))}
         }
+        var remote by rememberSaveable { mutableStateOf(false) }
+        val preferences=remember{getSharedPreferences("desktop",MODE_PRIVATE)}
+        var peer by remember { mutableStateOf(preferences.getString("host",null)?.let{Peer.read(it.byteInputStream())}) }
+        var user by remember { mutableStateOf(preferences.getString("user","")?:"") }
+        var password by remember { mutableStateOf("") }
+        val pairing=rememberLauncherForActivityResult(OpenDocument()) { uri ->
+            if(uri!=null) runCatching{
+                val imported=requireNotNull(contentResolver.openInputStream(uri)).use{Peer.read(it)}
+                preferences.edit().putString("host",imported.entry).apply()
+                peer=imported
+                password=""
+            }.onFailure{Toast.makeText(this,"Nieprawidłowy plik hosta SSH",Toast.LENGTH_LONG).show()}
+        }
         val state by Native.state.collectAsState()
         val picker=rememberLauncherForActivityResult(OpenDocument()) { uri ->
             if(uri!=null) {
@@ -129,7 +142,7 @@ class MainActivity : ComponentActivity() {
             Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
                 Text("▷",fontSize=28.sp,color=mint,fontWeight=FontWeight.Bold)
                 Text("  PocketTranscode",fontWeight=FontWeight.Bold,fontSize=21.sp,color=Color.White,modifier=Modifier.weight(1f))
-                Text("0.3",color=dim)
+                Text("0.4",color=dim)
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -149,14 +162,22 @@ class MainActivity : ComponentActivity() {
                     }
                     TextButton({picker.launch(arrayOf("video/*"))},enabled=enabled){Text("Zmień")}
                 }
+                Options(listOf("Telefon","Komputer"),if(remote)1 else 0,enabled){ remote=it==1 }
+                if(remote){
+                    Text("Cały film zostanie wysłany przez SFTP. Wybierz zaufany klucz serwera.",color=dim)
+                    OutlinedButton({pairing.launch(arrayOf("*/*"))},enabled=enabled){Text(peer?.ip?:"Wczytaj klucz hosta SSH")}
+                    OutlinedTextField(user,{user=it},label={Text("Użytkownik SSH")},singleLine=true,enabled=enabled)
+                    OutlinedTextField(password,{password=it},label={Text("Hasło SSH • jednorazowo")},singleLine=true,
+                        visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),enabled=enabled)
+                }
                 Label("Format")
                 Options(extensions.map{it.uppercase()},format,enabled){format=it}
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                     Label("Kodek")
                     Box {
-                        TextButton({menu=true},enabled=enabled){Text(codecs[mode]+"  ⌄")}
+                        TextButton({menu=true},enabled=enabled){Text((if(remote && mode==3)"MPEG-4" else codecs[mode])+"  ⌄")}
                         DropdownMenu(menu,{menu=false}){
-                            codecs.forEachIndexed{i,name-> DropdownMenuItem({Text(name)},{mode=i;menu=false}) }
+                            (if(remote)listOf("Auto • H.264","H.264","HEVC","MPEG-4") else codecs).forEachIndexed{i,name-> DropdownMenuItem({Text(name)},{mode=i;menu=false}) }
                         }
                     }
                 }
@@ -187,30 +208,35 @@ class MainActivity : ComponentActivity() {
                 if(advanced){
                     Text("Bitrate · ${rate.toInt()} Mb/s",color=Color.White)
                     Slider(value=rate,onValueChange={rate=it},valueRange=1f..20f,steps=18,enabled=enabled)
-                    Row(verticalAlignment=Alignment.CenterVertically) {
+                    if(!remote) Row(verticalAlignment=Alignment.CenterVertically) {
                         Text("Skalowanie Vulkan • eksperymentalne",color=dim,modifier=Modifier.weight(1f))
                         Switch(vk,{vk=it},enabled=enabled)
                     }
-                    Text("Auto wybiera H.264, awaryjnie MPEG-4 na CPU. Dźwięk AAC stereo.",color=dim)
+                    Text(if(remote)"Komputer • FFmpeg, kodowanie CPU, dźwięk AAC stereo." else "Auto wybiera H.264, awaryjnie MPEG-4 na CPU. Dźwięk AAC stereo.",color=dim)
                 }
                 Spacer(Modifier.height(6.dp))
             }
             if(state.busy) LinearProgressIndicator(progress={state.percent/100f},modifier=Modifier.fillMaxWidth())
             if(state.info.isNotBlank()) Text(state.info,color=dim,fontSize=12.sp,maxLines=3)
             state.result?.let { uri -> TextButton({play(uri)}){Text("Odtwórz wynik")} }
-            Button(enabled=state.busy||input!=null,shape=shape,modifier=Modifier.fillMaxWidth().padding(vertical=10.dp).height(54.dp),
+            Button(enabled=state.busy||(input!=null && (!remote || (peer!=null && user.matches(Regex("[a-zA-Z0-9_.-]+")) && password.isNotEmpty()))),shape=shape,modifier=Modifier.fillMaxWidth().padding(vertical=10.dp).height(54.dp),
                 onClick={
                     val service=Intent(this@MainActivity,ConversionService::class.java)
                     if(state.busy) startService(service.setAction("cancel"))
                     else {
                         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=0)
                             notify.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        startForegroundService(service.setData(input).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        if(remote){
+                            preferences.edit().putString("user",user).apply()
+                            Desktop.pending.getAndSet(Login(requireNotNull(peer),user,password.toByteArray()))?.password?.fill(0)
+                            password=""
+                        }
+                        startForegroundService(service.putExtra("remote",remote).setData(input).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             .putExtra("mode",mode).putExtra("size",sizes[size])
                             .putExtra("format",format).putExtra("effect",effect)
                             .putExtra("rate",rate.toInt()*1000).putExtra("vk",vk))
                     }
-                }) { Text(if(state.busy) "Anuluj   ·   ${state.percent}%" else "Konwertuj$estimate",fontSize=17.sp,fontWeight=FontWeight.Bold) }
+                }) { Text(if(state.busy) "Anuluj   ·   ${state.percent}%" else if(remote) "Wyślij • ${peer?.ip?:"SSH"}" else "Konwertuj$estimate",fontSize=17.sp,fontWeight=FontWeight.Bold) }
         }
     }
 }

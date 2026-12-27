@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4 — Optional desktop processing · 2026-12-27
+
+- Added explicit local or computer destination, pinned ECDSA SSH host key import, SFTP transfers and remote execution via /usr/bin/ffmpeg.
+- Added JVM regression tests covering invalid settings and five real FFmpeg conversions on Linux. No additional server service required.
+
 ## 0.3 — Export controls · 2026-12-27
 
 - Added film preview, expected output dimensions, bitrate size estimate, MOV and MKV alongside MP4.

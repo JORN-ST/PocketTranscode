@@ -1,4 +1,4 @@
-# PocketTranscode · Android 0.3
+# PocketTranscode · Android 0.4
 
 An offline Android converter. Kotlin and Compose for the app, C++20 with static FFmpeg libraries for video and audio. No Termux, Python or external executables needed on the phone. For the historical CLI see [v0.1](https://github.com/JORN-ST/PocketTranscode/releases/tag/v0.1).
 
@@ -34,3 +34,9 @@ For a universal APK omit both ABI restrictions. APKs are in app/build/outputs/ap
 [FFmpeg 8.1.4 source](https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz), unmodified, LGPL 2.1 or later. See scripts/ffmpeg.sh for the exact build and checksum. The build does not enable GPL or nonfree components. Rebuild the static libraries with your changes and relink using the commands above. Relinking and reverse engineering for debugging modifications to LGPL components are permitted. See [LGPL](LGPL-2.1.txt).
 
 [Changelog](CHANGELOG.md) · [Device measurements](docs/MOTOROLA.md)
+
+## Optional Linux export (0.4+)
+
+Select **Komputer** to send the full original over SSH/SFTP. The default **Telefon** keeps the video on the device. Linux needs an existing SSH server with SFTP, a connected Tailscale network and the distribution package at /usr/bin/ffmpeg with libx264, libx265 and AAC. No PocketTranscode daemon, build tools or custom FFmpeg on the destination. See [pairing and limitations](docs/DESKTOP.md).
+
+Run the JVM command integration tests on Linux with the distribution FFmpeg package installed using ./gradlew :app:testDebugUnitTest -PpocketAbi=armeabi-v7a.

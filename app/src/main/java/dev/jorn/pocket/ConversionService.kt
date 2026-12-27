@@ -39,7 +39,7 @@ class ConversionService : Service() {
             .setProgress(100,p,p==0).setOnlyAlertOnce(true).setOngoing(true)
             .addAction(Notification.Action.Builder(null,"Anuluj",stop).build()).build()
     }
-    private fun cancel() { aborted = true; Native.stop() }
+    private fun cancel() { aborted = true; Native.stop(); scope.launch { Desktop.abort() } }
     override fun onBind(intent: Intent?) = null
     override fun onTimeout(startId: Int, fgsType: Int) { cancel(); stopSelf() }
     override fun onDestroy() { cancel(); scope.cancel(); super.onDestroy() }
@@ -68,7 +68,17 @@ class ConversionService : Service() {
                 val format=intent.getIntExtra("format",0)
                 val file=File.createTempFile("pocket-", "."+extensions[format],cacheDir)
                 temp=file
-                val route=requireNotNull(contentResolver.openFileDescriptor(input,"r")).use {
+                val login=Desktop.pending.getAndSet(null)
+                val route=if(intent.getBooleanExtra("remote",false)){
+                    requireNotNull(login){"Brak danych połączenia"}
+                    try {
+                        requireNotNull(contentResolver.openInputStream(input)).use {
+                            Desktop.run(login,it,file,intent.getIntExtra("mode",0),
+                                intent.getIntExtra("size",1280),intent.getIntExtra("rate",3000),
+                                format,intent.getIntExtra("effect",0),{aborted}){p,s->Native.progress(p,s)}
+                        }
+                    } finally { login.password.fill(0) }
+                } else requireNotNull(contentResolver.openFileDescriptor(input,"r")).use {
                     Native.convert(it.fd,file.absolutePath,intent.getIntExtra("mode",0),
                         intent.getIntExtra("size",1280),intent.getIntExtra("rate",3000),
                         intent.getBooleanExtra("vk",false),format,intent.getIntExtra("effect",0))
