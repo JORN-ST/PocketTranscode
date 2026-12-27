@@ -20,7 +20,7 @@ Install JDK 17, NASM, make, curl, Android SDK command-line tools and set ANDROID
 sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;30.0.16248370' 'cmake;3.31.6'
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
 ABIS=armeabi-v7a scripts/ffmpeg.sh
-./gradlew :app:assembleDebug -Pandroid.injected.build.abi=armeabi-v7a
+./gradlew :app:assembleDebug -PpocketAbi=armeabi-v7a
 ```
 
 For a universal APK omit both ABI restrictions. APKs are in app/build/outputs/apk. Use the same keystore for updates. Release enables C++ interprocedural optimization. To reproduce the native device harness, run scripts/test-arm.sh and execute test-arm INPUT NEW_OUTPUT MODE LONG_EDGE VULKAN on an ARMv7 device. Mode 0 auto, 1 AVC, 2 HEVC, 3 CPU. Vulkan 0 or 1.

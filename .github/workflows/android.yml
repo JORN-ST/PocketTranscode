@@ -34,7 +34,7 @@ jobs:
           key: ffmpeg-${{ matrix.abi }}-${{ hashFiles('scripts/ffmpeg.sh') }}
       - if: steps.libs.outputs.cache-hit != 'true'
         run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" scripts/ffmpeg.sh
-      - run: ./gradlew :app:assembleDebug -Pandroid.injected.build.abi="$ABIS"
+      - run: ./gradlew :app:assembleDebug -PpocketAbi="$ABIS"
       - name: Verify signature, ABI and ELF dependencies
         run: |
           apk=app/build/outputs/apk/debug/app-debug.apk
