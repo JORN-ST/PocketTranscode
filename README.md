@@ -1,4 +1,4 @@
-# PocketTranscode · Android 0.7
+# PocketTranscode · Android 0.7.1
 
 Android converter with offline local processing and optional SSH export. Kotlin and Compose for the app, C++20 with static FFmpeg libraries for video and audio. No Termux, Python or external executables needed on the phone. For the historical CLI see [v0.1](https://github.com/JORN-ST/PocketTranscode/releases/tag/v0.1).
 
@@ -33,7 +33,7 @@ For a universal APK omit both ABI restrictions. APKs are in app/build/outputs/ap
 
 ## Dependencies
 
-[FFmpeg 8.1.4 source](https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz), unmodified, LGPL 2.1 or later. See scripts/ffmpeg.sh for the exact build and checksum. The build does not enable GPL or nonfree components. Rebuild the static libraries with your changes and relink using the commands above. Relinking and reverse engineering for debugging modifications to LGPL components are permitted. See [LGPL](LGPL-2.1.txt).
+[FFmpeg 8.1.4 source](https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz), unmodified, LGPL 2.1 or later. See scripts/ffmpeg.sh for the exact build and checksum. The build does not enable GPL or nonfree components. Rebuild the static libraries with your changes and relink using the commands above. Relinking and reverse engineering for debugging modifications to LGPL components are permitted. See [LGPL](LGPL-2.1.txt). LAME 3.100 (LGPL) is linked statically for MP3. See scripts/ffmpeg.sh for verified source and rebuild instructions.
 
 [Changelog](CHANGELOG.md) · [Device measurements](docs/MOTOROLA.md)
 
@@ -50,3 +50,7 @@ After conversion, use the Drive app or Android's document picker. The local resu
 ## Studio appearance
 
 The editor follows Android light/dark mode automatically. The Android 14 emulator workflow verifies light, dark and restored light mode and saves screenshots as Studio-themes.
+
+## Audio
+
+AAC (128 kb/s) and MP3 (192 kb/s) work with MP4, MOV and MKV. PCM 16-bit is available for MOV/MKV and FLAC 16-bit for MKV. All tracks are converted to 48 kHz stereo; FLAC preserves the converted PCM without additional compression loss. The mute option omits the audio stream. Desktop uses the same choices via distribution FFmpeg.

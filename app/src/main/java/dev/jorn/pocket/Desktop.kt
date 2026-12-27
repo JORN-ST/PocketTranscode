@@ -31,7 +31,7 @@ object Desktop {
     val pending=AtomicReference<Login?>()
     @Volatile private var channel:Channel?=null
     fun abort() { channel?.disconnect() }
-    fun command(id:String,mode:Int,size:Int,rate:Int,format:Int,effect:Int):String {
+    fun command(id:String,mode:Int,size:Int,rate:Int,format:Int,effect:Int,audio:Int=0):String {
         require(id.matches(Regex("pocket-[a-f0-9-]{36}")))
         require(mode in 0..3 && size in listOf(854,1280,1920,16384) && rate in 1000..20000)
         val codec=listOf("libx264","libx264","libx265","mpeg4")[mode]
@@ -40,10 +40,10 @@ object Desktop {
         val fx=listOf("","hue=s=0,","hue=s=0,lutyuv=u=105:v=149,","negate,","eq=contrast=1.25,")[effect]
         val filter=fx+"scale=w='min(iw,$size)':h='min(ih,$size)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,format=yuv420p"
         return "cd $id && /usr/bin/ffmpeg -nostdin -loglevel error -xerror -n -protocol_whitelist file "+
-            "-format_whitelist mov,matroska,avi,mpegts,flv -i source -map 0:V:0 -map 0:a:0? "+
-            "-vf \"$filter\" -c:v $codec $preset-b:v ${rate}k -c:a aac -ac 2 -ar 48000 -b:a 128k -f $mux output"
+            "-format_whitelist mov,matroska,avi,mpegts,flv -i source -map 0:V:0 "+
+            "-vf \"$filter\" -c:v $codec $preset-b:v ${rate}k ${Audio.flags(format,audio)} -f $mux output"
     }
-    fun run(login:Login,input:InputStream,file:File,mode:Int,size:Int,rate:Int,format:Int,effect:Int,
+    fun run(login:Login,input:InputStream,file:File,mode:Int,size:Int,rate:Int,format:Int,effect:Int,audio:Int,
             cancelled:()->Boolean,report:(Int,String)->Unit):String {
         val id="pocket-"+UUID.randomUUID()
         val js=JSch()
@@ -76,7 +76,7 @@ object Desktop {
             val exec=session.openChannel("exec") as ChannelExec
             channel=exec
             try {
-                exec.setCommand(command(id,mode,size,rate,format,effect))
+                exec.setCommand(command(id,mode,size,rate,format,effect,audio))
                 exec.setInputStream(null)
                 exec.setOutputStream(null)
                 exec.setErrStream(null)

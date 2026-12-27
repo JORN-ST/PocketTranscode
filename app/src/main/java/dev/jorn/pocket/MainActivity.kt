@@ -100,6 +100,8 @@ class MainActivity : ComponentActivity() {
         var input by rememberSaveable { mutableStateOf<Uri?>(null) }
         var mode by rememberSaveable { mutableIntStateOf(0) }
         var format by rememberSaveable { mutableIntStateOf(0) }
+        var audio by rememberSaveable { mutableIntStateOf(0) }
+        var audioMenu by remember { mutableStateOf(false) }
         var effect by rememberSaveable { mutableIntStateOf(0) }
         var size by rememberSaveable { mutableIntStateOf(1) }
         var rate by rememberSaveable { mutableFloatStateOf(3f) }
@@ -133,7 +135,7 @@ class MainActivity : ComponentActivity() {
         }
         val notify=rememberLauncherForActivityResult(RequestPermission()) {}
         val enabled=!state.busy
-        val estimate=if(clip.seconds>0) "  ·  ≈ "+megabytes(((rate+.128)*125000*clip.seconds).toLong()) else ""
+        val estimate=if(clip.seconds>0 && audio in listOf(0,1,3,4)) "  ·  ≈ "+megabytes(((rate+listOf(.128,.192,0.0,1.536,0.0)[audio])*125000*clip.seconds).toLong()) else ""
         Column(Modifier.fillMaxSize().background(colors.background).safeDrawingPadding().imePadding().padding(horizontal=18.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
                 Image(androidx.compose.ui.res.painterResource(R.drawable.brand),null,Modifier.size(34.dp))
@@ -174,13 +176,22 @@ class MainActivity : ComponentActivity() {
                     else -> -1
                 },enabled){ size=it;rate=listOf(1f,3f,8f)[it] }
                 Label("Format")
-                Options(extensions.map{it.uppercase()},format,enabled){format=it}
+                Options(extensions.map{it.uppercase()},format,enabled){format=it; if(audio !in Audio.allowed(format)) audio=0}
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-                    Label("Kodek")
+                    Label("Kodek wideo")
                     Box {
                         TextButton({menu=true},enabled=enabled){Text((if(remote && mode==3)"MPEG-4" else codecs[mode])+"  ⌄")}
                         DropdownMenu(menu,{menu=false}){
                             (if(remote)listOf("Auto • H.264","H.264","HEVC","MPEG-4") else codecs).forEachIndexed{i,name-> DropdownMenuItem({Text(name)},{mode=i;menu=false}) }
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                    Label("Dźwięk")
+                    Box {
+                        TextButton({audioMenu=true},enabled=enabled){Text(Audio.labels[audio]+"  ⌄")}
+                        DropdownMenu(audioMenu,{audioMenu=false}){
+                            Audio.allowed(format).forEach { i -> DropdownMenuItem({Text(Audio.labels[i])},{audio=i;audioMenu=false}) }
                         }
                     }
                 }
@@ -215,13 +226,13 @@ class MainActivity : ComponentActivity() {
                         Text("Automatyczne skalowanie GPU • Vulkan",color=colors.onSurfaceVariant,modifier=Modifier.weight(1f))
                         Switch(vk,{vk=it},enabled=enabled)
                     }
-                    Text(if(remote)"Komputer • FFmpeg, kodowanie CPU, dźwięk AAC stereo." else "Auto sprawdza sprzętowe H.264 i HEVC. W razie potrzeby użyje MPEG-4 na CPU. Dźwięk AAC stereo.",color=colors.onSurfaceVariant)
+                    Text(if(remote)"Komputer • FFmpeg, kodowanie CPU, dźwięk 48 kHz stereo." else "Auto sprawdza sprzętowe H.264 i HEVC. W razie potrzeby użyje MPEG-4 na CPU. Dźwięk 48 kHz stereo.",color=colors.onSurfaceVariant)
                 }
                 Spacer(Modifier.height(6.dp))
             }
             HorizontalDivider(color=colors.outlineVariant)
             ExportStrip(if(remote)"KOMPUTER" else "TELEFON",
-                extensions[format].uppercase()+"   /   "+clip.dimensions(sizes[size])+"   /   "+rate.toInt()+" Mb/s")
+                extensions[format].uppercase()+"   /   "+clip.dimensions(sizes[size])+"   /   "+rate.toInt()+" Mb/s   /   "+Audio.labels[audio].substringBefore(" · "))
             if(state.busy) LinearProgressIndicator(progress={state.percent/100f},modifier=Modifier.fillMaxWidth())
             if(state.info.isNotBlank()) Text(state.info,color=if(state.info.startsWith("Błąd")) colors.error else colors.onSurfaceVariant,fontSize=12.sp,maxLines=3)
             state.result?.let { uri ->
@@ -241,7 +252,7 @@ class MainActivity : ComponentActivity() {
                         }
                         startForegroundService(service.putExtra("remote",remote).setData(input).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             .putExtra("mode",mode).putExtra("size",sizes[size])
-                            .putExtra("format",format).putExtra("effect",effect)
+                            .putExtra("audio",audio).putExtra("format",format).putExtra("effect",effect)
                             .putExtra("rate",rate.toInt()*1000).putExtra("vk",vk))
                     }
                 }) { Text(if(state.busy) "Anuluj   ·   ${state.percent}%" else if(remote) "Wyślij • ${peer?.ip?:"SSH"}" else "Eksportuj$estimate",fontSize=17.sp,fontWeight=FontWeight.Bold) }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1 — Audio selection
+
+- Added AAC, MP3 (static LAME), FLAC, PCM and mute with container validation on Android and desktop.
+- Normalize audio to stereo 48 kHz.
+
 ## 0.7 — Adaptive acceleration
 
 - Query MediaCodec hardware capability for dimensions, FPS and bitrate, try AVC then HEVC, fallback to MPEG-4 CPU.

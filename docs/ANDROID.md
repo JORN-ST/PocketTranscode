@@ -15,3 +15,7 @@ Przetestowano silnik na fizycznym telefonie z Androidem 14, zbudowano APK i uruc
 ## 0.6.1 • Motyw systemowy
 
 PocketTranscode stosuje ustawienie jasnego lub ciemnego motywu Androida, również po zmianie w trakcie pracy. Na telefonie otwórz Ustawienia → Wyświetlacz → Ciemny motyw. Nie trzeba zmieniać ustawień w aplikacji. Kolory motywu dotyczą interfejsu. Kolory eksportowanego filmu zależą od wybranego filtra.
+
+## 0.7.1 • Dźwięk
+
+AAC 128 kb/s i MP3 192 kb/s w MP4, MOV oraz MKV, PCM w MOV/MKV, FLAC w MKV. Można usunąć ścieżkę audio. Wszystkie kodeki używają 48 kHz stereo. FLAC zachowuje bezstratnie sygnał po tym przeliczeniu. Komputer używa tych samych ustawień.

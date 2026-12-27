@@ -8,6 +8,7 @@
 #include <fcntl.h>
 #include <memory>
 #include <functional>
+#include <vector>
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
@@ -93,7 +94,7 @@ struct Track {
         dec->thread_count=video?3:1;
         if(hardwareDecode) av_opt_set_int(dec->priv_data,"ndk_codec",1,0);
         check(avcodec_open2(dec,decoder,nullptr),"Dekoder");
-        auto encoder=avcodec_find_encoder_by_name(video?codec.c_str():"aac");
+        auto encoder=avcodec_find_encoder_by_name(codec.c_str());
         if(!encoder) throw runtime_error("Brak kodera "+codec);
         enc=avcodec_alloc_context3(encoder);
         dst=avformat_new_stream(out,nullptr);
@@ -140,9 +141,9 @@ struct Track {
             wantGpu=vk && transform.empty() && (dec->width!=enc->width||dec->height!=enc->height);
         } else {
             enc->sample_rate=48000;
-            enc->sample_fmt=AV_SAMPLE_FMT_FLTP;
+            enc->sample_fmt=codec=="aac"?AV_SAMPLE_FMT_FLTP:codec=="libmp3lame"?AV_SAMPLE_FMT_S16P:AV_SAMPLE_FMT_S16;
             enc->time_base={1,48000};
-            enc->bit_rate=128000;
+            enc->bit_rate=codec=="libmp3lame"?192000:codec=="aac"?128000:0;
             av_channel_layout_default(&enc->ch_layout,2);
         }
         check(avcodec_open2(enc,encoder,nullptr),"Koder "+string(encoder->name));
@@ -170,7 +171,7 @@ struct Track {
             char layout[128];
             check(av_channel_layout_describe(&f->ch_layout,layout,sizeof(layout)),"Kanały");
             snprintf(args,sizeof(args),"sample_rate=%d:sample_fmt=%s:time_base=%d/%d:channel_layout=%s",f->sample_rate,av_get_sample_fmt_name((AVSampleFormat)f->format),t.num,t.den,layout);
-            chain="aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo";
+            chain="aresample=48000,aformat=sample_fmts="+string(av_get_sample_fmt_name(enc->sample_fmt))+":channel_layouts=stereo";
         }
         check(avfilter_graph_create_filter(&source,avfilter_get_by_name(video?"buffer":"abuffer"),"source",args,nullptr,graph),"Źródło");
         check(avfilter_graph_create_filter(&sink,avfilter_get_by_name(video?"buffersink":"abuffersink"),"sink",nullptr,nullptr,graph),"Cel");
@@ -182,13 +183,13 @@ struct Track {
         avfilter_inout_free(&ins); avfilter_inout_free(&outs);
         check(ret,"Filtr "+chain);
         check(avfilter_graph_config(graph,nullptr),"Konfiguracja filtrów");
-        if(!video) av_buffersink_set_frame_size(sink,enc->frame_size);
+        if(!video && enc->frame_size>0) av_buffersink_set_frame_size(sink,enc->frame_size);
     }
     void encode(AVFrame *f){
         if(f){
             if(video) applyEffect(f,effect);
             auto pts=f->pts;
-            auto delta=video?av_rescale_q(1,av_inv_q(enc->framerate),enc->time_base):enc->frame_size;
+            auto delta=video?av_rescale_q(1,av_inv_q(enc->framerate),enc->time_base):f->nb_samples;
             if(pts==AV_NOPTS_VALUE) pts=last==AV_NOPTS_VALUE?0:last+delta;
             if(last!=AV_NOPTS_VALUE && pts<=last) pts=last+1;
             f->pts=last=pts;
@@ -247,7 +248,7 @@ struct Track {
     }
 };
 using Notify=function<void(int,string)>;
-static string run(int fd,const char *path,string codec,int limit,int kbps,bool hw,bool vk,int container,int effect,Notify notify,const FindHardware &find){
+static string run(int fd,const char *path,string codec,int limit,int kbps,bool hw,bool vk,int container,int effect,int audioMode,Notify notify,const FindHardware &find){
     Session s;
     if(!s.pkt) throw bad_alloc();
     AVDictionary *opts=nullptr;
@@ -258,12 +259,12 @@ static string run(int fd,const char *path,string codec,int limit,int kbps,bool h
     check(avformat_find_stream_info(s.in,nullptr),"Analiza");
     int v=av_find_best_stream(s.in,AVMEDIA_TYPE_VIDEO,-1,-1,nullptr,0);
     check(v,"Brak wideo");
-    int a=av_find_best_stream(s.in,AVMEDIA_TYPE_AUDIO,-1,-1,nullptr,0);
+    int a=audioMode==4?-1:av_find_best_stream(s.in,AVMEDIA_TYPE_AUDIO,-1,-1,nullptr,0);
     check(avformat_alloc_output_context2(&s.out,nullptr,container==2?"matroska":container==1?"mov":"mp4",path),"MP4");
     Track video,audio;
     video.effect=effect;
     video.open(s,v,codec,limit,kbps,hw,vk,find);
-    if(a>=0) audio.open(s,a,"",0,0,false,false,find);
+    if(a>=0) audio.open(s,a,vector<string>{"aac","libmp3lame","flac","pcm_s16le"}[audioMode],0,0,false,false,find);
     check(avio_open(&s.out->pb,path,AVIO_FLAG_WRITE),"Plik wynikowy");
     check(avformat_write_header(s.out,nullptr),"Nagłówek");
     string route=cpu()+" · "+video.dec->codec->name+" → "+(video.selected.empty()?codec:video.selected);
@@ -286,8 +287,10 @@ static string run(int fd,const char *path,string codec,int limit,int kbps,bool h
     check(avio_closep(&s.out->pb),"Zamknięcie pliku");
     return route+(video.usedGpu?" · Vulkan":"")+" · "+to_string(video.frames)+" kl.";
 }
-static string convert(int fd,const char *path,int mode,int size,int rate,bool vk,int container,int effect,Notify notify,const FindHardware &find){
+static string convert(int fd,const char *path,int mode,int size,int rate,bool vk,int container,int effect,int audioMode,Notify notify,const FindHardware &find){
     string error;
+    if(audioMode<0||audioMode>4||container<0||container>2||(audioMode==2&&container!=2)||(audioMode==3&&container==0))
+        throw runtime_error("Kodek audio niezgodny z kontenerem");
     if(mode<0||mode>3) throw runtime_error("Nieprawidłowy kodek");
     const char* names[] = {"h264_mediacodec","hevc_mediacodec","mpeg4"};
     for(int i=0;i<3;++i){
@@ -296,7 +299,7 @@ static string convert(int fd,const char *path,int mode,int size,int rate,bool vk
         for(int pass=0;pass<(i==2?1:2);++pass){
             active();
             if(lseek(fd,0,SEEK_SET)<0) throw runtime_error("Wybierz lokalny plik z dostępem swobodnym");
-            try { return run(fd,path,codec,size,rate,i!=2&&pass==0,vk,container,effect,notify,find); }
+            try { return run(fd,path,codec,size,rate,i!=2&&pass==0,vk,container,effect,audioMode,notify,find); }
             catch(const exception &e){
                 error=e.what();
                 fprintf(stderr,"%s: %s\n",codec.c_str(),e.what());
@@ -309,11 +312,11 @@ static string convert(int fd,const char *path,int mode,int size,int rate,bool vk
 }
 #ifdef PT_TEST
 int main(int argc,char **argv){
-    if(argc!=8) return 2;
+    if(argc!=8&&argc!=9) return 2;
     int fd=open(argv[1],O_RDONLY);
     if(fd<0||access(argv[2],F_OK)==0) return 3;
     try{
-        auto result=convert(fd,argv[2],atoi(argv[3]),atoi(argv[4]),1800,atoi(argv[5]),atoi(argv[6]),atoi(argv[7]),[](int,string){},[](bool,bool,int,int,double,int){return string();});
+        auto result=convert(fd,argv[2],atoi(argv[3]),atoi(argv[4]),1800,atoi(argv[5]),atoi(argv[6]),atoi(argv[7]),argc==9?atoi(argv[8]):0,[](int,string){},[](bool,bool,int,int,double,int){return string();});
         puts(result.c_str());
     }catch(const exception &e){fprintf(stderr,"%s\n",e.what());return 1;}
 }
@@ -321,7 +324,7 @@ int main(int argc,char **argv){
 extern "C" JNIEXPORT void JNICALL Java_dev_jorn_pocket_Native_reset(JNIEnv*,jobject){cancelled=false;}
 extern "C" JNIEXPORT void JNICALL Java_dev_jorn_pocket_Native_stop(JNIEnv*,jobject){cancelled=true;}
 extern "C" JNIEXPORT jstring JNICALL Java_dev_jorn_pocket_Native_convert(
-    JNIEnv *env,jobject self,jint fd,jstring output,jint mode,jint size,jint bitrate,jboolean vk,jint container,jint effect){
+    JNIEnv *env,jobject self,jint fd,jstring output,jint mode,jint size,jint bitrate,jboolean vk,jint container,jint effect,jint audioMode){
     auto path=env->GetStringUTFChars(output,nullptr);
     if(!path) return nullptr;
     auto method=env->GetMethodID(env->GetObjectClass(self),"progress","(ILjava/lang/String;)V");
@@ -338,7 +341,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_dev_jorn_pocket_Native_convert(
     };
     string result;
     try {
-        result=convert(fd,path,mode,size,bitrate,vk,container,effect,[&](int p,string msg){
+        result=convert(fd,path,mode,size,bitrate,vk,container,effect,audioMode,[&](int p,string msg){
             auto text=env->NewStringUTF(msg.c_str());
             env->CallVoidMethod(self,method,p,text);
             env->DeleteLocalRef(text);
