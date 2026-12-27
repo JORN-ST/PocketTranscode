@@ -7,9 +7,16 @@ from pathlib import Path
 from fractions import Fraction
 
 
+BIN = Path(__file__).resolve().parent / "bin"
+
+
+def executable(name):
+    return str(BIN / name) if BIN.is_dir() else name
+
+
 def probe(path):
     data = json.loads(sp.check_output([
-        'ffprobe', '-v', 'error', '-show_streams', '-of', 'json', str(path)]))
+        executable('ffprobe'), '-v', 'error', '-show_streams', '-of', 'json', str(path)]))
     streams = data['streams']
     video = next((s for s in streams if s['codec_type'] == 'video'
                   and not s.get('disposition', {}).get('attached_pic')), None)
@@ -51,7 +58,7 @@ def convert(args):
     if v.get('color_transfer') in ('smpte2084', 'arib-std-b67'):
         raise ValueError('HDR wymaga osobnego mapowania tonów.')
     w, h = dimensions(v, args.size)
-    base = ['ffmpeg', '-hide_banner']
+    base = [executable('ffmpeg'), '-hide_banner']
     enc = sp.check_output(base + ['-encoders'], text=True)
     filters = sp.check_output(base + ['-filters'], text=True)
     name = args.codec

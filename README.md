@@ -34,3 +34,14 @@ python test.py
 ```
 
 Test uruchamiaj z katalogu projektu. Wymaga FFmpeg z obsługą obu formatów. Sprawdza kolejność prób, obliczanie rozmiaru po obrocie, konwersję poziomą z dźwiękiem i pionową bez dźwięku, liczbę klatek, dekodowanie oraz odmowę nadpisania pliku. Test na Linuksie x86-64 przeszedł na CPU po błędzie inicjalizacji Vulkan. Brak pomiarów na Androidzie.
+
+## Opcjonalne statyczne biblioteki FFmpeg
+
+Eksperymentalna kompilacja natywna. Potrzebne są czyste źródła FFmpeg, Bash, kompilator C/C++, make, pkg-config, readelf, nagłówki i biblioteki x264 oraz x265. Na x86 potrzebny jest również NASM. W Termuksie pracuj w katalogu domowym. Uruchom z katalogu projektu.
+
+```sh
+bash build-static.sh ~/ffmpeg
+python test.py
+```
+
+Dodatkowe opcje configure można podać po ścieżce źródeł, np. --enable-vulkan --enable-libshaderc przy dostępnych zależnościach. Domyślna konfiguracja skryptu wyłącza autodetekcję bibliotek zewnętrznych. Skrypt sprawdza zależności ELF i instaluje parę programów w bin/. Usuń lub przemianuj ten katalog, aby wrócić do systemowego FFmpeg. Biblioteki FFmpeg są linkowane do programów CLI. Python, biblioteki systemowe oraz zewnętrzne kodeki mogą nadal być wymagane. Wariant z x264 i x265 włącza GPL. Archiwum zawiera wyłącznie źródła projektu. Kompilacja Android niezweryfikowana.
