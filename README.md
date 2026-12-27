@@ -1,10 +1,12 @@
-# PocketTranscode · Android 0.4
+# PocketTranscode · Android 0.5
 
-An offline Android converter. Kotlin and Compose for the app, C++20 with static FFmpeg libraries for video and audio. No Termux, Python or external executables needed on the phone. For the historical CLI see [v0.1](https://github.com/JORN-ST/PocketTranscode/releases/tag/v0.1).
+Android converter with offline local processing and optional SSH export. Kotlin and Compose for the app, C++20 with static FFmpeg libraries for video and audio. No Termux, Python or external executables needed on the phone. For the historical CLI see [v0.1](https://github.com/JORN-ST/PocketTranscode/releases/tag/v0.1).
 
 Choose a local SDR video and select a maximum long edge and bitrate. Files are written under Movies/PocketTranscode. The original is never opened for writing. Allow enough space for two copies of the output during publication. Files from non-seekable providers and HDR transfers PQ/HLG are unsupported. One video and up to one audio stream are processed. Subtitles and additional tracks are omitted.
 
 ## Export controls
+
+Studio 0.5 includes a draggable before/after split on a still frame, accessible comparison slider, three presets and a persistent destination summary. Play opens the original. Preview colors approximate the native YUV effects. See [Polish quick start](docs/ANDROID.md).
 
 Preview the selected video, choose a container, codec, long-edge cap (854, 1280, 1920 or original up to 16384 pixels), and one effect. The preview is approximate. Dimensions assume square pixels. Smaller inputs keep their size. The output size estimate uses the selected bitrate and duration. File size and actual bitrate can differ. The thumbnail play action opens the original video.
 

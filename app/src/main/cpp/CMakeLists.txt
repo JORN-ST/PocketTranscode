@@ -15,3 +15,5 @@ set(shader "${CMAKE_CURRENT_BINARY_DIR}/shader.inc")
 add_custom_command(OUTPUT "${shader}" COMMAND "${ANDROID_NDK}/shader-tools/linux-x86_64/glslc" -mfmt=num -O "${CMAKE_CURRENT_SOURCE_DIR}/resize.comp" -o "${shader}" DEPENDS resize.comp VERBATIM)
 target_sources(pocket PRIVATE "${shader}")
 target_include_directories(pocket PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+# The preview APK is debug-signed but also used for on-device performance tests.
+target_compile_options(pocket PRIVATE -O3)

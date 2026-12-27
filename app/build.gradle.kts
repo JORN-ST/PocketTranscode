@@ -10,8 +10,8 @@ android {
         applicationId = "dev.jorn.pocket"
         minSdk = 29
         targetSdk = 37
-        versionCode = 4
-        versionName = "0.4"
+        versionCode = 5
+        versionName = "0.5"
         ndk { abiFilters += (providers.gradleProperty("pocketAbi").orNull?.let { listOf(it) } ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64")) }
     }
     externalNativeBuild {

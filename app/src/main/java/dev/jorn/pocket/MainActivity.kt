@@ -138,22 +138,16 @@ class MainActivity : ComponentActivity() {
         val notify=rememberLauncherForActivityResult(RequestPermission()) {}
         val enabled=!state.busy
         val estimate=if(clip.seconds>0) "  ·  ≈ "+megabytes(((rate+.128)*125000*clip.seconds).toLong()) else ""
-        Column(Modifier.fillMaxSize().background(ink).safeDrawingPadding().padding(horizontal=18.dp)) {
+        Column(Modifier.fillMaxSize().background(ink).safeDrawingPadding().imePadding().padding(horizontal=18.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
-                Text("▷",fontSize=28.sp,color=mint,fontWeight=FontWeight.Bold)
+                Image(androidx.compose.ui.res.painterResource(R.drawable.brand),null,Modifier.size(34.dp))
                 Text("  PocketTranscode",fontWeight=FontWeight.Bold,fontSize=21.sp,color=Color.White,modifier=Modifier.weight(1f))
-                Text("0.4",color=dim)
+                Text("STUDIO   /   0.5",color=mint,fontSize=11.sp,letterSpacing=1.sp)
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.fillMaxWidth().aspectRatio(2.1f).clip(shape).background(slate)
-                    .clickable(enabled=enabled){input?.let{play(it)}?:picker.launch(arrayOf("video/*"))},
-                    contentAlignment=Alignment.Center){
-                    clip.image?.let{Image(it,"Podgląd",Modifier.fillMaxSize(),contentScale=ContentScale.Crop,colorFilter=tint(effect))}
-                    Text(if(input==null) "＋   Wybierz film" else "▶",color=Color.White,fontSize=18.sp,
-                        modifier=Modifier.background(Color.Black.copy(.64f),RoundedCornerShape(32.dp)).padding(16.dp))
-                    if(clip.seconds>0) Text("%02d:%02d".format(clip.seconds/60,clip.seconds%60),color=Color.White,
-                        modifier=Modifier.align(Alignment.BottomEnd).padding(10.dp).background(Color.Black.copy(.75f),shape).padding(6.dp))
+                StudioPreview(clip.image,tint(effect),clip.seconds,input!=null,enabled){
+                    input?.let{play(it)}?:picker.launch(arrayOf("video/*"))
                 }
                 if(input!=null) Row(verticalAlignment=Alignment.CenterVertically){
                     Column(Modifier.weight(1f)){
@@ -170,6 +164,16 @@ class MainActivity : ComponentActivity() {
                     OutlinedTextField(password,{password=it},label={Text("Hasło SSH • jednorazowo")},singleLine=true,
                         visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),enabled=enabled)
                 }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                    Label("Profil")
+                    Text("Rozmiar i bitrate",color=dim,fontSize=12.sp)
+                }
+                Options(listOf("Mały","Balans","Jakość"),when {
+                    size==0&&rate==1f -> 0
+                    size==1&&rate==3f -> 1
+                    size==2&&rate==8f -> 2
+                    else -> -1
+                },enabled){ size=it;rate=listOf(1f,3f,8f)[it] }
                 Label("Format")
                 Options(extensions.map{it.uppercase()},format,enabled){format=it}
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
@@ -216,8 +220,11 @@ class MainActivity : ComponentActivity() {
                 }
                 Spacer(Modifier.height(6.dp))
             }
+            HorizontalDivider(color=slate)
+            ExportStrip(if(remote)"KOMPUTER" else "TELEFON",
+                extensions[format].uppercase()+"   /   "+clip.dimensions(sizes[size])+"   /   "+rate.toInt()+" Mb/s")
             if(state.busy) LinearProgressIndicator(progress={state.percent/100f},modifier=Modifier.fillMaxWidth())
-            if(state.info.isNotBlank()) Text(state.info,color=dim,fontSize=12.sp,maxLines=3)
+            if(state.info.isNotBlank()) Text(state.info,color=if(state.info.startsWith("Błąd")) Color(0xFFFF9E94) else dim,fontSize=12.sp,maxLines=3)
             state.result?.let { uri -> TextButton({play(uri)}){Text("Odtwórz wynik")} }
             Button(enabled=state.busy||(input!=null && (!remote || (peer!=null && user.matches(Regex("[a-zA-Z0-9_.-]+")) && password.isNotEmpty()))),shape=shape,modifier=Modifier.fillMaxWidth().padding(vertical=10.dp).height(54.dp),
                 onClick={
@@ -236,7 +243,7 @@ class MainActivity : ComponentActivity() {
                             .putExtra("format",format).putExtra("effect",effect)
                             .putExtra("rate",rate.toInt()*1000).putExtra("vk",vk))
                     }
-                }) { Text(if(state.busy) "Anuluj   ·   ${state.percent}%" else if(remote) "Wyślij • ${peer?.ip?:"SSH"}" else "Konwertuj$estimate",fontSize=17.sp,fontWeight=FontWeight.Bold) }
+                }) { Text(if(state.busy) "Anuluj   ·   ${state.percent}%" else if(remote) "Wyślij • ${peer?.ip?:"SSH"}" else "Eksportuj$estimate",fontSize=17.sp,fontWeight=FontWeight.Bold) }
         }
     }
 }

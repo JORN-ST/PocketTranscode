@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5 — Studio preview · 2026-12-27
+
+- Added draggable before/after preview for a still frame, a comparison slider and a custom Android launcher mark.
+- Added three export profiles, a persistent target and output summary, and an adaptive scrolling layout.
+- Enabled native C++ optimization for preview APKs. Static FFmpeg uses the benchmarked ARMv7 NEON baseline.
+
 ## 0.4 — Optional desktop processing · 2026-12-27
 
 - Added explicit local or computer destination, pinned ECDSA SSH host key import, SFTP transfers and remote execution via /usr/bin/ffmpeg.
