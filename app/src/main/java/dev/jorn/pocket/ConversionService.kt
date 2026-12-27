@@ -20,7 +20,7 @@ object Native {
     fun progress(p: Int, info: String) { report?.invoke(p, info) }
     fun hardware(hevc:Boolean, encode:Boolean, w:Int, h:Int, fps:Double, rate:Int):String =
         Acceleration.find(hevc,encode,w,h,fps,rate)
-    external fun convert(fd: Int, path: String, mode: Int, size: Int, kbps: Int, vk: Boolean, container: Int, effect: Int, audio:Int): String
+    external fun convert(fd: Int, path: String, mode: Int, size: Int, kbps: Int, vk: Boolean, container: Int, effect: Int, audio:Int, threads:Int): String
     external fun reset()
     external fun stop()
 }
@@ -88,7 +88,7 @@ class ConversionService : Service() {
                 } else requireNotNull(contentResolver.openFileDescriptor(input,"r")).use {
                     Native.convert(it.fd,file.absolutePath,intent.getIntExtra("mode",0),
                         intent.getIntExtra("size",1280),intent.getIntExtra("rate",3000),
-                        intent.getBooleanExtra("vk",false),format,intent.getIntExtra("effect",0),intent.getIntExtra("audio",0))
+                        intent.getBooleanExtra("vk",false),format,intent.getIntExtra("effect",0),intent.getIntExtra("audio",0),intent.getIntExtra("threads",0))
                 }
                 check(!aborted)
                 Native.state.value=Status(true,99,"Zapisywanie do Filmów…")

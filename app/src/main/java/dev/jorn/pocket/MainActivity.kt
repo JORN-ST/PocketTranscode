@@ -106,6 +106,8 @@ class MainActivity : ComponentActivity() {
         var size by rememberSaveable { mutableIntStateOf(1) }
         var rate by rememberSaveable { mutableFloatStateOf(3f) }
         var vk by rememberSaveable { mutableStateOf(true) }
+        var threadSetting by rememberSaveable { mutableIntStateOf(0) }
+        val threadValues=listOf(0,1,2,4,8,16)
         var advanced by rememberSaveable { mutableStateOf(false) }
         var menu by remember { mutableStateOf(false) }
         val clip by produceState(Clip(),input) {
@@ -222,6 +224,10 @@ class MainActivity : ComponentActivity() {
                 if(advanced){
                     Text("Bitrate · ${rate.toInt()} Mb/s",color=MaterialTheme.colorScheme.onSurface)
                     Slider(value=rate,onValueChange={rate=it},valueRange=1f..20f,steps=18,enabled=enabled)
+                    if(!remote) {
+                        Label("Wątki CPU")
+                        Options(listOf("Auto","1","2","4","8","16"),threadSetting,enabled){threadSetting=it}
+                    }
                     if(!remote) Row(verticalAlignment=Alignment.CenterVertically) {
                         Text("Automatyczne skalowanie GPU • Vulkan",color=colors.onSurfaceVariant,modifier=Modifier.weight(1f))
                         Switch(vk,{vk=it},enabled=enabled)
@@ -253,7 +259,7 @@ class MainActivity : ComponentActivity() {
                         startForegroundService(service.putExtra("remote",remote).setData(input).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             .putExtra("mode",mode).putExtra("size",sizes[size])
                             .putExtra("audio",audio).putExtra("format",format).putExtra("effect",effect)
-                            .putExtra("rate",rate.toInt()*1000).putExtra("vk",vk))
+                            .putExtra("threads",threadValues[threadSetting]).putExtra("rate",rate.toInt()*1000).putExtra("vk",vk))
                     }
                 }) { Text(if(state.busy) "Anuluj   ·   ${state.percent}%" else if(remote) "Wyślij • ${peer?.ip?:"SSH"}" else "Eksportuj$estimate",fontSize=17.sp,fontWeight=FontWeight.Bold) }
         }

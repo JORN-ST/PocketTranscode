@@ -19,3 +19,7 @@ PocketTranscode stosuje ustawienie jasnego lub ciemnego motywu Androida, równie
 ## 0.7.1 • Dźwięk
 
 AAC 128 kb/s i MP3 192 kb/s w MP4, MOV oraz MKV, PCM w MOV/MKV, FLAC w MKV. Można usunąć ścieżkę audio. Wszystkie kodeki używają 48 kHz stereo. FLAC zachowuje bezstratnie sygnał po tym przeliczeniu. Komputer używa tych samych ustawień.
+
+## 0.7.3 • Wielowątkowość
+
+W Zaawansowanych ustaw liczbę wątków CPU lub pozostaw Auto. Auto uwzględnia logiczne rdzenie dostępne dla FFmpeg, a na 32-bitowym Androidzie przy dużych klatkach ogranicza zużycie pamięci. Podczas konwersji wyświetlane są wartości D/F/E (dekoder, filtry, koder). Filtry obrazu używają trwałej puli pracowników. Sterownik i dźwięk mają własne wątki. Komputer sam dobiera wątki FFmpeg.

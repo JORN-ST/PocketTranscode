@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.3 — Adaptive parallel processing
+
+- Runtime CPU budget using FFmpeg CPU count, with manual limit (1/2/4/8/16) and lower budget for large frames on 32-bit devices.
+- Separate decoder, filter and encoder allocations; persistent worker pool processes independent effect rows.
+- Native plan and worker tests, emulator conversion benchmarks with JSON/CSV reports.
+- Google clang-format style and clang-tidy analysis in CI; retain lint output.
+
 ## 0.7.1 — Audio selection
 
 - Added AAC, MP3 (static LAME), FLAC, PCM and mute with container validation on Android and desktop.

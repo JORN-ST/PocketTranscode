@@ -1,4 +1,4 @@
-# PocketTranscode · Android 0.7.1
+# PocketTranscode · Android 0.7.3
 
 Android converter with offline local processing and optional SSH export. Kotlin and Compose for the app, C++20 with static FFmpeg libraries for video and audio. No Termux, Python or external executables needed on the phone. For the historical CLI see [v0.1](https://github.com/JORN-ST/PocketTranscode/releases/tag/v0.1).
 
@@ -54,3 +54,11 @@ The editor follows Android light/dark mode automatically. The Android 14 emulato
 ## Audio
 
 AAC (128 kb/s) and MP3 (192 kb/s) work with MP4, MOV and MKV. PCM 16-bit is available for MOV/MKV and FLAC 16-bit for MKV. All tracks are converted to 48 kHz stereo; FLAC preserves the converted PCM without additional compression loss. The mute option omits the audio stream. Desktop uses the same choices via distribution FFmpeg.
+
+## Parallel processing (0.7.3)
+
+Auto detects the logical CPU count reported by FFmpeg and caps the requested video-stage budget at 16 logical CPUs. Large frames on 32-bit devices are capped at four. The Advanced menu can request a smaller limit; a hardware codec uses one host codec thread. Decoder, filter and encoder counts are allocated separately. CPU effects use persistent workers for independent rows on larger frames. Stage calling threads, audio, driver and operating-system threads are outside this budget. The UI displays the effective video plan (D/F/E). The GPU path remains available, and remote FFmpeg uses the computer's own thread policy. Benchmark results are workload-specific.
+
+### Native quality and performance
+
+Use the NDK clang-format with the checked-in Google style and clang-tidy configuration (Google, bugprone, performance and Clang static analyzer). CI treats analyzer findings as errors and publishes other warnings. CI executes deterministic thread-allocation and worker-pool tests. On the x86_64 Android emulator it runs identical 90-frame conversions three times per limit (1, 2, 4, 8, Auto), decodes each result, verifies dimensions and frame count, and publishes raw JSON/CSV plus median FPS and speedup relative to a single thread. Shared emulator timing is observational; it has no fixed speedup threshold. Physical-device measurements are separate.

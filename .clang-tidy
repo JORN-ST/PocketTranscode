@@ -1,0 +1,4 @@
+Checks: '-*,google-*,bugprone-*,performance-*,clang-analyzer-*'
+WarningsAsErrors: 'clang-analyzer-*'
+HeaderFilterRegex: 'app/src/main/cpp/.*'
+FormatStyle: file

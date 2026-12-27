@@ -1,7 +1,7 @@
 name: Android
 on:
   push:
-    branches: [main, android-0.2, android-0.3, android-0.4, android-0.5, android-0.6, android-0.6.1, android-0.7, android-0.7.1]
+    branches: [main, android-0.2, android-0.3, android-0.4, android-0.5, android-0.6, android-0.6.1, android-0.7, android-0.7.1, android-0.7.3]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -46,6 +46,17 @@ jobs:
         with:
           name: PocketTranscode-${{ matrix.abi }}
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Check Google C++ style and static analysis
+        if: matrix.abi == 'x86_64'
+        run: |
+          g++ -std=c++20 -O2 -pthread tests/threads_test.cpp -o /tmp/thread-test
+          /tmp/thread-test
+          bash scripts/check-native-style.sh
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.abi == 'x86_64'
+        with:
+          name: Native-quality
+          path: native/quality/
       - name: Allow the ephemeral runner to use KVM
         if: matrix.abi == 'x86_64'
         run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
@@ -58,7 +69,10 @@ jobs:
           target: default
           profile: pixel_4
           disable-animations: true
-          script: bash scripts/test-themes.sh && bash scripts/test-native-emulator.sh
+          script: bash scripts/test-themes.sh && bash scripts/test-native-emulator.sh && python3 scripts/benchmark-android.py
+      - name: Publish benchmark summary
+        if: matrix.abi == 'x86_64'
+        run: cat theme-results/benchmark.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always() && matrix.abi == 'x86_64'
         with:
