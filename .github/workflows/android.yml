@@ -1,0 +1,49 @@
+name: Android
+on:
+  push:
+    branches: [main, android-0.2, android-0.3]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [armeabi-v7a, arm64-v8a, x86_64]
+    env:
+      ABIS: ${{ matrix.abi }}
+      JOBS: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y nasm
+          sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;30.0.16248370' 'cmake;3.31.6'
+      - uses: actions/cache@v4
+        id: libs
+        with:
+          path: native/${{ matrix.abi }}
+          key: ffmpeg-${{ matrix.abi }}-${{ hashFiles('scripts/ffmpeg.sh') }}
+      - if: steps.libs.outputs.cache-hit != 'true'
+        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" scripts/ffmpeg.sh
+      - run: ./gradlew :app:assembleDebug -Pandroid.injected.build.abi="$ABIS"
+      - name: Verify signature, ABI and ELF dependencies
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify "$apk"
+          unzip -p "$apk" "lib/$ABIS/libpocket.so" > /tmp/engine.so
+          readelf -d /tmp/engine.so > /tmp/dependencies
+          if grep -E 'NEEDED.*lib(avcodec|avfilter|avformat|avutil|swscale|swresample)\.' /tmp/dependencies; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PocketTranscode-${{ matrix.abi }}
+          path: app/build/outputs/apk/debug/app-debug.apk

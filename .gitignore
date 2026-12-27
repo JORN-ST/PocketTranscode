@@ -1,2 +1,10 @@
-bin/
-__pycache__/
+.gradle/
+.kotlin/
+.idea/
+.cxx/
+build/
+native/
+local.properties
+*.jks
+*.keystore
+*.apk

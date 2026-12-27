@@ -1,0 +1,24 @@
+#version 450
+layout(local_size_x=8,local_size_y=8) in;
+layout(binding=0,std430) readonly buffer Source { uint src[]; };
+layout(binding=1,std430) writeonly buffer Target { uint dst[]; };
+layout(push_constant) uniform Params { ivec2 inputSize; ivec2 outputSize; int startIn; int startOut; } pc;
+float sampleAt(ivec2 p) {
+    p=clamp(p,ivec2(0),pc.inputSize-1);
+    uint word=src[pc.startIn+p.y*((pc.inputSize.x+3)/4)+p.x/4];
+    return float((word>>((p.x%4)*8))&255u);
+}
+void main() {
+    ivec2 pos=ivec2(gl_GlobalInvocationID.xy);
+    if(pos.x*4>=pc.outputSize.x || pos.y>=pc.outputSize.y) return;
+    uint result=0;
+    for(int k=0;k<4;k++){
+        vec2 p=(vec2(pos.x*4+k,pos.y)+0.5)*vec2(pc.inputSize)/vec2(pc.outputSize)-0.5;
+        ivec2 base=ivec2(floor(p));
+        vec2 w=fract(p);
+        float a=mix(sampleAt(base),sampleAt(base+ivec2(1,0)),w.x);
+        float b=mix(sampleAt(base+ivec2(0,1)),sampleAt(base+ivec2(1)),w.x);
+        result|=uint(round(mix(a,b,w.y)))<<(8*k);
+    }
+    dst[pc.startOut+pos.y*((pc.outputSize.x+3)/4)+pos.x]=result;
+}

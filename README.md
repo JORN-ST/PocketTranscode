@@ -1,47 +1,30 @@
-# PocketTranscode 0.1
+# PocketTranscode · Android 0.2
 
-Konwerter wideo SDR dla Androida z Termuksem. Działa lokalnie. Brak interfejsu APK.
-Zapisz ZIP w folderze Download, a w Termuksie wykonaj kolejno (przyznaj dostęp do pamięci).
+An offline Android converter. Kotlin and Compose for the app, C++20 with static FFmpeg libraries for video and audio. No Termux, Python or external executables needed on the phone. For the historical CLI see [v0.1](https://github.com/JORN-ST/PocketTranscode/releases/tag/v0.1).
 
-```sh
-pkg install python ffmpeg unzip
-termux-setup-storage
-cd ~
-unzip ~/storage/downloads/PocketTranscode.zip
-cd PocketTranscode
-python pocket.py ~/storage/downloads/film.mkv ~/storage/downloads/wynik.mp4
-```
+Choose a local SDR video and select a maximum long edge and bitrate. Files are written under Movies/PocketTranscode. The original is never opened for writing. Allow enough space for two copies of the output during publication. Files from non-seekable providers and HDR transfers PQ/HLG are unsupported. One video and up to one audio stream are processed. Subtitles and additional tracks are omitted.
 
-Podstaw rzeczywistą nazwę filmu. Nazwy ze spacjami umieść w cudzysłowach.
-Wynik domyślny to H.264, dłuższy bok do 1280 pikseli, pierwsza ścieżka audio jako AAC stereo 128 kb/s, jeśli występuje. Pomija napisy i dodatkowe strumienie. Nie powiększa zwykłych materiałów o kwadratowych pikselach. Ctrl+C przerywa konwersję.
+## Processing
 
-```sh
-python pocket.py wejscie.mov wyjscie.mp4 --size 1920 --codec hevc --kbps 3500
-python pocket.py wejscie.mp4 kopia.mp4 --mode cpu
-python pocket.py --help
-```
+- Auto tries Android MediaCodec H.264 with hardware-assisted decode where possible, retries with software decoding, then MPEG-4 Part 2 on CPU. Explicit H.264 and HEVC never silently change output codec. MediaCodec availability depends on the device.
+- CPU uses FFmpeg runtime SIMD including ARMv7 NEON. AAC stereo at 128 kb/s, 48 kHz. MP4 output.
+- Optional Vulkan compute performs bilinear scaling of even-sized planar YUV420 or NV12 frames without rotation. Uses host-visible staging buffers with copies, one dispatch per plane. Other layouts, rotation and GPU setup failures use the CPU scaler. No zero-copy or guaranteed speedup.
+- Notification with cancellation and foreground execution. Output is finalized before publication through MediaStore.
+- ARMv7 requires NEON. Android 10+ (API 29), target/compile 37. ARM64 and x86_64 are also build targets.
 
-## Akceleracja
+## Build on Linux x86-64
 
-Auto próbuje kolejno Vulkan + MediaCodec, CPU + MediaCodec, Vulkan + enkoder programowy, CPU + enkoder programowy. Pomija brakujące komponenty. Każda kolejna próba rusza od początku. Ostatni wypisany zestaw przed komunikatem o zapisie wskazuje używaną ścieżkę. Tryb vulkan wymaga skalowania Vulkan, media wymaga MediaCodec. MediaCodec może wybrać kodek programowy. Dekodowanie odbywa się na CPU. Kopiowanie klatek między CPU i GPU może obniżyć wydajność.
-
-FFmpeg, libx264 i libx265 dobierają dostępne instrukcje SIMD (w tym NEON w odpowiednich kompilacjach ARM) oraz wielowątkowość. Program nie wymusza instrukcji nieobsługiwanych przez procesor. Bez --kbps enkoder programowy stosuje CRF 22/26, a MediaCodec bitrate zależny od rozdzielczości. Do porównań ustaw taki sam bitrate i porównuj również jakość. Dostępność funkcji zależy od kompilacji i sterownika.
+Install JDK 17, NASM, make, curl, Android SDK command-line tools and set ANDROID_HOME.
 
 ```sh
-ffmpeg -hide_banner -encoders | grep -E 'mediacodec|libx26'
-ffmpeg -hide_banner -filters | grep scale_vulkan
-python test.py
+sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;30.0.16248370' 'cmake;3.31.6'
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
+ABIS=armeabi-v7a scripts/ffmpeg.sh
+./gradlew :app:assembleDebug -Pandroid.injected.build.abi=armeabi-v7a
 ```
 
-Test uruchamiaj z katalogu projektu. Wymaga FFmpeg z obsługą obu formatów. Sprawdza kolejność prób, obliczanie rozmiaru po obrocie, konwersję poziomą z dźwiękiem i pionową bez dźwięku, liczbę klatek, dekodowanie oraz odmowę nadpisania pliku. Test na Linuksie x86-64 przeszedł na CPU po błędzie inicjalizacji Vulkan. Brak pomiarów na Androidzie.
+For a universal APK omit both ABI restrictions. APKs are in app/build/outputs/apk. Use the same keystore for updates. Release enables C++ interprocedural optimization. To reproduce the native device harness, run scripts/test-arm.sh and execute test-arm INPUT NEW_OUTPUT MODE LONG_EDGE VULKAN on an ARMv7 device. Mode 0 auto, 1 AVC, 2 HEVC, 3 CPU. Vulkan 0 or 1.
 
-## Opcjonalne statyczne biblioteki FFmpeg
+## Dependencies
 
-Eksperymentalna kompilacja natywna. Potrzebne są czyste źródła FFmpeg, Bash, kompilator C/C++, make, pkg-config, readelf, nagłówki i biblioteki x264 oraz x265. Na x86 potrzebny jest również NASM. W Termuksie pracuj w katalogu domowym. Uruchom z katalogu projektu.
-
-```sh
-bash build-static.sh ~/ffmpeg
-python test.py
-```
-
-Dodatkowe opcje configure można podać po ścieżce źródeł, np. --enable-vulkan --enable-libshaderc przy dostępnych zależnościach. Domyślna konfiguracja skryptu wyłącza autodetekcję bibliotek zewnętrznych. Skrypt sprawdza zależności ELF i instaluje parę programów w bin/. Usuń lub przemianuj ten katalog, aby wrócić do systemowego FFmpeg. Biblioteki FFmpeg są linkowane do programów CLI. Python, biblioteki systemowe oraz zewnętrzne kodeki mogą nadal być wymagane. Wariant z x264 i x265 włącza GPL. Archiwum zawiera wyłącznie źródła projektu. Kompilacja Android niezweryfikowana.
+[FFmpeg 8.1.4 source](https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz), unmodified, LGPL 2.1 or later. See scripts/ffmpeg.sh for the exact build and checksum. The build does not enable GPL or nonfree components. Rebuild the static libraries with your changes and relink using the commands above. Relinking and reverse engineering for debugging modifications to LGPL components are permitted. See [LGPL](LGPL-2.1.txt).
