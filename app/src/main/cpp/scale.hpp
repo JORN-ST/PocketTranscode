@@ -27,7 +27,9 @@ class Scaler {
     return i ? stride(w) * h + (i - 1) * stride(w / 2) * (h / 2) : 0;
   }
   static void ok(VkResult r) {
-    if (r != VK_SUCCESS) throw std::runtime_error("Vulkan");
+    if (r != VK_SUCCESS) {
+      throw std::runtime_error("Vulkan");
+    }
   }
   void allocate(Memory &m, int size) {
     VkBufferCreateInfo b{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
@@ -41,8 +43,9 @@ class Scaler {
     auto flags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
     for (uint32_t i = 0; i < props.memoryTypeCount; ++i) {
       if (!(req.memoryTypeBits & (1u << i)) ||
-          (props.memoryTypes[i].propertyFlags & flags) != flags)
+          (props.memoryTypes[i].propertyFlags & flags) != flags) {
         continue;
+      }
       VkMemoryAllocateInfo a{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
       a.allocationSize = req.size;
       a.memoryTypeIndex = i;
@@ -66,20 +69,27 @@ class Scaler {
     for (auto candidate : devices) {
       VkPhysicalDeviceProperties props{};
       vkGetPhysicalDeviceProperties(candidate, &props);
-      if (props.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) continue;
+      if (props.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) {
+        continue;
+      }
       uint32_t n = 0;
       vkGetPhysicalDeviceQueueFamilyProperties(candidate, &n, nullptr);
       std::vector<VkQueueFamilyProperties> families(n);
       vkGetPhysicalDeviceQueueFamilyProperties(candidate, &n, families.data());
-      for (uint32_t i = 0; i < n; ++i)
+      for (uint32_t i = 0; i < n; ++i) {
         if (families[i].queueFlags & VK_QUEUE_COMPUTE_BIT) {
           physical = candidate;
           q = i;
           break;
         }
-      if (physical) break;
+      }
+      if (physical) {
+        break;
+      }
     }
-    if (!physical) throw std::runtime_error("GPU compute unavailable");
+    if (!physical) {
+      throw std::runtime_error("GPU compute unavailable");
+    }
     float priority = 1;
     VkDeviceQueueCreateInfo qc{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
     qc.queueFamilyIndex = q;
@@ -93,8 +103,9 @@ class Scaler {
     allocate(data[0], offset(iw, ih, 3));
     allocate(data[1], offset(w, h, 3));
     VkDescriptorSetLayoutBinding bindings[2]{};
-    for (unsigned i = 0; i < 2; ++i)
+    for (unsigned i = 0; i < 2; ++i) {
       bindings[i] = {i, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};
+    }
     VkDescriptorSetLayoutCreateInfo dl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     dl.bindingCount = 2;
     dl.pBindings = bindings;
@@ -179,32 +190,43 @@ class Scaler {
       vkDestroyPipelineLayout(device, layout, nullptr);
       vkDestroyDescriptorSetLayout(device, desc, nullptr);
       for (auto &m : data) {
-        if (m.bytes) vkUnmapMemory(device, m.allocation);
+        if (m.bytes) {
+          vkUnmapMemory(device, m.allocation);
+        }
         vkDestroyBuffer(device, m.buffer, nullptr);
         vkFreeMemory(device, m.allocation, nullptr);
       }
       vkDestroyDevice(device, nullptr);
     }
-    if (instance) vkDestroyInstance(instance, nullptr);
+    if (instance) {
+      vkDestroyInstance(instance, nullptr);
+    }
   }
   bool scale(AVFrame *in, AVFrame *out, int w, int h, AVPixelFormat format) {
-    if ((in->width | in->height) & 1 || in->width > 8192 || in->height > 8192) return false;
+    if ((in->width | in->height) & 1 || in->width > 8192 || in->height > 8192) {
+      return false;
+    }
     try {
       if (!device) {
         iw = in->width;
         ih = in->height;
         init(w, h);
       }
-      if (iw != in->width || ih != in->height) return false;
+      if (iw != in->width || ih != in->height) {
+        return false;
+      }
       for (int i = 0; i < 3; i++) {
         int dx = i ? iw / 2 : iw, dy = i ? ih / 2 : ih;
         for (int y = 0; y < dy; y++) {
           auto to = data[0].bytes + offset(iw, ih, i) + y * stride(dx);
           if (i && in->format == AV_PIX_FMT_NV12) {
             auto row = in->data[1] + y * in->linesize[1];
-            for (int x = 0; x < dx; x++) to[x] = row[2 * x + i - 1];
-          } else
+            for (int x = 0; x < dx; x++) {
+              to[x] = row[2 * x + i - 1];
+            }
+          } else {
             memcpy(to, in->data[i] + y * in->linesize[i], dx);
+          }
         }
       }
       VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};
@@ -225,9 +247,12 @@ class Scaler {
           auto from = data[1].bytes + offset(w, h, i) + y * stride(dx);
           if (i && format == AV_PIX_FMT_NV12) {
             auto row = out->data[1] + y * out->linesize[1];
-            for (int x = 0; x < dx; x++) row[2 * x + i - 1] = from[x];
-          } else
+            for (int x = 0; x < dx; x++) {
+              row[2 * x + i - 1] = from[x];
+            }
+          } else {
             memcpy(out->data[i] + y * out->linesize[i], from, dx);
+          }
         }
       }
       return true;

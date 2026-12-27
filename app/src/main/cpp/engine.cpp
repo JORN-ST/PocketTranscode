@@ -26,16 +26,36 @@ extern "C" {
 #include "effects.hpp"
 #include "scale.hpp"
 #include "threads.hpp"
-using namespace std;
+using std::atomic;
+using std::bad_alloc;
+using std::clamp;
+using std::exception;
+using std::function;
+using std::isfinite;
+using std::lround;
+using std::make_unique;
+using std::max;
+using std::min;
+using std::round;
+using std::runtime_error;
+using std::string;
+using std::swap;
+using std::to_string;
+using std::unique_ptr;
+using std::vector;
 static atomic<bool> cancelled{false};
 static void check(int code, string step) {
-  if (code >= 0) return;
+  if (code >= 0) {
+    return;
+  }
   char msg[256];
   av_strerror(code, msg, sizeof(msg));
   throw runtime_error(step + " — " + msg);
 }
 static void active() {
-  if (cancelled.load()) throw runtime_error("Anulowano");
+  if (cancelled.load()) {
+    throw runtime_error("Anulowano");
+  }
 }
 static string cpu() {
 #if defined(__arm__) || defined(__aarch64__)
@@ -83,44 +103,63 @@ struct Track {
   }
   void open(Session &s, int idx, string codec, int limit, int kbps, bool hw, bool vk,
             const FindHardware &find, int requested) {
-    if (!packet || !raw || !filtered) throw bad_alloc();
+    if (!packet || !raw || !filtered) {
+      throw bad_alloc();
+    }
     src = s.in->streams[idx];
     out = s.out;
     auto p = src->codecpar;
     video = p->codec_type == AVMEDIA_TYPE_VIDEO;
     origin = s.in->start_time == AV_NOPTS_VALUE ? 0 : s.in->start_time;
-    if (video && (p->color_trc == AVCOL_TRC_SMPTE2084 || p->color_trc == AVCOL_TRC_ARIB_STD_B67))
+    if (video && (p->color_trc == AVCOL_TRC_SMPTE2084 || p->color_trc == AVCOL_TRC_ARIB_STD_B67)) {
       throw runtime_error("HDR nie jest obsługiwany");
+    }
     const AVCodec *decoder = avcodec_find_decoder(p->codec_id);
     auto fps = av_q2d(av_guess_frame_rate(s.in, src, nullptr));
-    if (!isfinite(fps) || fps <= 0) fps = 30;
+    if (!isfinite(fps) || fps <= 0) {
+      fps = 30;
+    }
     bool hardwareDecode =
         video && hw && (p->codec_id == AV_CODEC_ID_H264 || p->codec_id == AV_CODEC_ID_HEVC) &&
         !find(p->codec_id == AV_CODEC_ID_HEVC, false, p->width, p->height, fps, 0).empty();
-    if (hardwareDecode)
+    if (hardwareDecode) {
       decoder = avcodec_find_decoder_by_name(p->codec_id == AV_CODEC_ID_H264 ? "h264_mediacodec"
                                                                              : "hevc_mediacodec");
-    if (!decoder) throw runtime_error(video ? "Brak dekodera obrazu" : "Brak dekodera audio");
+    }
+    if (!decoder) {
+      throw runtime_error(video ? "Brak dekodera obrazu" : "Brak dekodera audio");
+    }
     dec = avcodec_alloc_context3(decoder);
-    if (!dec) throw bad_alloc();
+    if (!dec) {
+      throw bad_alloc();
+    }
     check(avcodec_parameters_to_context(dec, p), "Parametry");
     dec->pkt_timebase = src->time_base;
-    if (video)
+    if (video) {
       plan = threadPlan(av_cpu_count(), requested, hardwareDecode, codec != "mpeg4", p->width,
                         p->height, sizeof(void *) == 4);
+    }
     dec->thread_count = plan.decode;
-    if (hardwareDecode) av_opt_set_int(dec->priv_data, "ndk_codec", 1, 0);
+    if (hardwareDecode) {
+      av_opt_set_int(dec->priv_data, "ndk_codec", 1, 0);
+    }
     check(avcodec_open2(dec, decoder, nullptr), "Dekoder");
     auto encoder = avcodec_find_encoder_by_name(codec.c_str());
-    if (!encoder) throw runtime_error("Brak kodera " + codec);
+    if (!encoder) {
+      throw runtime_error("Brak kodera " + codec);
+    }
     enc = avcodec_alloc_context3(encoder);
     dst = avformat_new_stream(out, nullptr);
-    if (!enc || !dst) throw bad_alloc();
+    if (!enc || !dst) {
+      throw bad_alloc();
+    }
     enc->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
     enc->thread_count = plan.encode;
     if (video) {
       double aspect = av_q2d(av_guess_sample_aspect_ratio(s.in, src, nullptr));
-      if (!isfinite(aspect) || aspect <= 0) aspect = 1;
+      if (!isfinite(aspect) || aspect <= 0) {
+        aspect = 1;
+      }
       double w = dec->width * aspect, h = dec->height;
 #if LIBAVCODEC_VERSION_MAJOR >= 61
       auto sd = av_packet_side_data_get(p->coded_side_data, p->nb_coded_side_data,
@@ -132,19 +171,29 @@ struct Track {
       if (matrix) {
         double angle = av_display_rotation_get(reinterpret_cast<const int32_t *>(matrix));
         if (isfinite(angle)) {
-          int rot = (int(lround(angle / 90)) + 4) % 4;
-          if (rot % 2) swap(w, h);
-          if (rot == 1) transform = "transpose=cclock,";
-          if (rot == 3) transform = "transpose=clock,";
-          if (rot == 2) transform = "hflip,vflip,";
+          int rot = (static_cast<int>(lround(angle / 90)) + 4) % 4;
+          if (rot % 2) {
+            swap(w, h);
+          }
+          if (rot == 1) {
+            transform = "transpose=cclock,";
+          }
+          if (rot == 3) {
+            transform = "transpose=clock,";
+          }
+          if (rot == 2) {
+            transform = "hflip,vflip,";
+          }
         }
       }
       double ratio = min(1., limit / max(w, h));
-      enc->width = max(2, 2 * int(round(w * ratio / 2)));
-      enc->height = max(2, 2 * int(round(h * ratio / 2)));
+      enc->width = max(2, 2 * static_cast<int>(round(w * ratio / 2)));
+      enc->height = max(2, 2 * static_cast<int>(round(h * ratio / 2)));
       enc->sample_aspect_ratio = {1, 1};
       enc->framerate = av_guess_frame_rate(s.in, src, nullptr);
-      if (enc->framerate.num <= 0) enc->framerate = {30, 1};
+      if (enc->framerate.num <= 0) {
+        enc->framerate = {30, 1};
+      }
       enc->time_base = {1, 30000};
       enc->bit_rate = kbps * 1000;
       enc->gop_size = 60;
@@ -153,7 +202,9 @@ struct Track {
       if (codec != "mpeg4") {
         auto name = find(codec == "hevc_mediacodec", true, enc->width, enc->height,
                          av_q2d(enc->framerate), kbps * 1000);
-        if (name.empty()) throw runtime_error("Brak zgodnego sprzętowego kodera " + codec);
+        if (name.empty()) {
+          throw runtime_error("Brak zgodnego sprzętowego kodera " + codec);
+        }
         check(av_opt_set(enc->priv_data, "codec_name", name.c_str(), 0), "MediaCodec name");
         check(av_opt_set_int(enc->priv_data, "ndk_codec", 1, 0), "MediaCodec NDK");
         selected = name;
@@ -171,11 +222,15 @@ struct Track {
     check(avcodec_open2(enc, encoder, nullptr), "Koder " + string(encoder->name));
     check(avcodec_parameters_from_context(dst->codecpar, enc), "Strumień");
     dst->time_base = enc->time_base;
-    if (video) dst->avg_frame_rate = enc->framerate;
+    if (video) {
+      dst->avg_frame_rate = enc->framerate;
+    }
   }
   void filters(AVFrame *f) {
     graph = avfilter_graph_alloc();
-    if (!graph) throw bad_alloc();
+    if (!graph) {
+      throw bad_alloc();
+    }
     graph->nb_threads = plan.filter;
     char args[512];
     string chain;
@@ -194,8 +249,8 @@ struct Track {
       char layout[128];
       check(av_channel_layout_describe(&f->ch_layout, layout, sizeof(layout)), "Kanały");
       snprintf(args, sizeof(args), "sample_rate=%d:sample_fmt=%s:time_base=%d/%d:channel_layout=%s",
-               f->sample_rate, av_get_sample_fmt_name((AVSampleFormat)f->format), t.num, t.den,
-               layout);
+               f->sample_rate, av_get_sample_fmt_name(static_cast<AVSampleFormat>(f->format)),
+               t.num, t.den, layout);
       chain =
           "aresample=48000,aformat=sample_fmts=" + string(av_get_sample_fmt_name(enc->sample_fmt)) +
           ":channel_layouts=stereo";
@@ -222,20 +277,27 @@ struct Track {
     avfilter_inout_free(&outs);
     check(ret, "Filtr " + chain);
     check(avfilter_graph_config(graph, nullptr), "Konfiguracja filtrów");
-    if (!video && enc->frame_size > 0) av_buffersink_set_frame_size(sink, enc->frame_size);
+    if (!video && enc->frame_size > 0) {
+      av_buffersink_set_frame_size(sink, enc->frame_size);
+    }
   }
   void encode(AVFrame *f) {
     if (f) {
       if (video && effect) {
-        if (!rows && plan.filter > 1 && int64_t(f->width) * f->height >= 640 * 360)
+        if (!rows && plan.filter > 1 && static_cast<int64_t>(f->width) * f->height >= 640 * 360) {
           rows = make_unique<RowPool>(plan.filter);
+        }
         applyEffect(f, effect, rows.get());
       }
       auto pts = f->pts;
       auto delta =
           video ? av_rescale_q(1, av_inv_q(enc->framerate), enc->time_base) : f->nb_samples;
-      if (pts == AV_NOPTS_VALUE) pts = last == AV_NOPTS_VALUE ? 0 : last + delta;
-      if (last != AV_NOPTS_VALUE && pts <= last) pts = last + 1;
+      if (pts == AV_NOPTS_VALUE) {
+        pts = last == AV_NOPTS_VALUE ? 0 : last + delta;
+      }
+      if (last != AV_NOPTS_VALUE && pts <= last) {
+        pts = last + 1;
+      }
       f->pts = last = pts;
       f->pict_type = AV_PICTURE_TYPE_NONE;
       ++frames;
@@ -244,10 +306,13 @@ struct Track {
     while (true) {
       active();
       int ret = avcodec_receive_packet(enc, packet);
-      if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) break;
+      if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) {
+        break;
+      }
       check(ret, "Odbiór pakietu");
-      if (video && packet->duration <= 0)
+      if (video && packet->duration <= 0) {
         packet->duration = av_rescale_q(1, av_inv_q(enc->framerate), enc->time_base);
+      }
       av_packet_rescale_ts(packet, enc->time_base, dst->time_base);
       packet->stream_index = dst->index;
       check(av_interleaved_write_frame(out, packet), "Zapis filmu");
@@ -257,9 +322,13 @@ struct Track {
   void feed(AVFrame *f) {
     if (f) {
       f->pts = f->best_effort_timestamp;
-      if (f->pts != AV_NOPTS_VALUE) f->pts -= av_rescale_q(origin, AV_TIME_BASE_Q, src->time_base);
+      if (f->pts != AV_NOPTS_VALUE) {
+        f->pts -= av_rescale_q(origin, AV_TIME_BASE_Q, src->time_base);
+      }
       if (wantGpu && !graph && (f->format == AV_PIX_FMT_YUV420P || f->format == AV_PIX_FMT_NV12)) {
-        if (!gpu) gpu = make_unique<Scaler>();
+        if (!gpu) {
+          gpu = make_unique<Scaler>();
+        }
         if (gpu->scale(f, filtered, enc->width, enc->height, enc->pix_fmt)) {
           usedGpu = true;
           filtered->pts = av_rescale_q_rnd(f->pts, src->time_base, enc->time_base,
@@ -270,13 +339,19 @@ struct Track {
         }
         gpu.reset();
       }
-      if (!graph) filters(f);
+      if (!graph) {
+        filters(f);
+      }
     }
-    if (!graph) return;
+    if (!graph) {
+      return;
+    }
     check(av_buffersrc_add_frame_flags(source, f, AV_BUFFERSRC_FLAG_KEEP_REF), "Wejście filtra");
     for (;;) {
       int ret = av_buffersink_get_frame(sink, filtered);
-      if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) break;
+      if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) {
+        break;
+      }
       check(ret, "Filtrowanie");
       filtered->pts =
           av_rescale_q_rnd(filtered->pts, av_buffersink_get_time_base(sink), enc->time_base,
@@ -290,7 +365,9 @@ struct Track {
     for (;;) {
       active();
       int ret = avcodec_receive_frame(dec, raw);
-      if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) break;
+      if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) {
+        break;
+      }
       check(ret, "Dekodowanie");
       feed(raw);
       av_frame_unref(raw);
@@ -306,7 +383,9 @@ static string run(int fd, const char *path, string codec, int limit, int kbps, b
                   int container, int effect, int audioMode, int requested, Notify notify,
                   const FindHardware &find) {
   Session s;
-  if (!s.pkt) throw bad_alloc();
+  if (!s.pkt) {
+    throw bad_alloc();
+  }
   AVDictionary *opts = nullptr;
   av_dict_set_int(&opts, "fd", fd, 0);
   int status = avformat_open_input(&s.in, "fd:", nullptr, &opts);
@@ -325,9 +404,10 @@ static string run(int fd, const char *path, string codec, int limit, int kbps, b
   Track video, audio;
   video.effect = effect;
   video.open(s, v, codec, limit, kbps, hw, vk, find, requested);
-  if (a >= 0)
+  if (a >= 0) {
     audio.open(s, a, vector<string>{"aac", "libmp3lame", "flac", "pcm_s16le"}[audioMode], 0, 0,
                false, false, find, 1);
+  }
   check(avio_open(&s.out->pb, path, AVIO_FLAG_WRITE), "Plik wynikowy");
   check(avformat_write_header(s.out, nullptr), "Nagłówek");
   string route = cpu() + " · " + video.dec->codec->name + " → " +
@@ -341,7 +421,7 @@ static string run(int fd, const char *path, string codec, int limit, int kbps, b
       video.decode(s.pkt);
       int progress =
           s.in->duration > 0 && video.last >= 0
-              ? int(clamp<int64_t>(
+              ? static_cast<int>(clamp<int64_t>(
                     av_rescale(av_rescale_q(video.last, video.enc->time_base, AV_TIME_BASE_Q), 100,
                                s.in->duration),
                     0, 99))
@@ -350,14 +430,21 @@ static string run(int fd, const char *path, string codec, int limit, int kbps, b
         notify(progress, route + (video.usedGpu ? " · Vulkan" : ""));
         previous = progress;
       }
-    } else if (s.pkt->stream_index == a)
+    } else if (s.pkt->stream_index == a) {
       audio.decode(s.pkt);
+    }
     av_packet_unref(s.pkt);
   }
-  if (status != AVERROR_EOF) check(status, "Odczyt");
+  if (status != AVERROR_EOF) {
+    check(status, "Odczyt");
+  }
   video.decode(nullptr);
-  if (a >= 0) audio.decode(nullptr);
-  if (!video.packets || (a >= 0 && !audio.packets)) throw runtime_error("Brak danych wyjściowych");
+  if (a >= 0) {
+    audio.decode(nullptr);
+  }
+  if (!video.packets || (a >= 0 && !audio.packets)) {
+    throw runtime_error("Brak danych wyjściowych");
+  }
   check(av_write_trailer(s.out), "Finalizacja filmu");
   check(avio_closep(&s.out->pb), "Zamknięcie pliku");
   return route + (video.usedGpu ? " · Vulkan" : "") + " · " + to_string(video.frames) + " kl.";
@@ -367,17 +454,23 @@ static string convert(int fd, const char *path, int mode, int size, int rate, bo
                       const FindHardware &find) {
   string error;
   if (audioMode < 0 || audioMode > 4 || container < 0 || container > 2 ||
-      (audioMode == 2 && container != 2) || (audioMode == 3 && container == 0))
+      (audioMode == 2 && container != 2) || (audioMode == 3 && container == 0)) {
     throw runtime_error("Kodek audio niezgodny z kontenerem");
-  if (mode < 0 || mode > 3) throw runtime_error("Nieprawidłowy kodek");
+  }
+  if (mode < 0 || mode > 3) {
+    throw runtime_error("Nieprawidłowy kodek");
+  }
   const char *names[] = {"h264_mediacodec", "hevc_mediacodec", "mpeg4"};
   for (int i = 0; i < 3; ++i) {
-    if ((mode == 1 && i != 0) || (mode == 2 && i != 1) || (mode == 3 && i != 2)) continue;
+    if ((mode == 1 && i != 0) || (mode == 2 && i != 1) || (mode == 3 && i != 2)) {
+      continue;
+    }
     string codec = names[i];
     for (int pass = 0; pass < (i == 2 ? 1 : 2); ++pass) {
       active();
-      if (lseek(fd, 0, SEEK_SET) < 0)
+      if (lseek(fd, 0, SEEK_SET) < 0) {
         throw runtime_error("Wybierz lokalny plik z dostępem swobodnym");
+      }
       try {
         return run(fd, path, codec, size, rate, i != 2 && pass == 0, vk, container, effect,
                    audioMode, requested, notify, find);
@@ -393,9 +486,13 @@ static string convert(int fd, const char *path, int mode, int size, int rate, bo
 }
 #ifdef PT_TEST
 int main(int argc, char **argv) {
-  if (argc < 8 || argc > 10) return 2;
+  if (argc < 8 || argc > 10) {
+    return 2;
+  }
   int fd = open(argv[1], O_RDONLY);
-  if (fd < 0 || access(argv[2], F_OK) == 0) return 3;
+  if (fd < 0 || access(argv[2], F_OK) == 0) {
+    return 3;
+  }
   try {
     auto result = convert(
         fd, argv[2], atoi(argv[3]), atoi(argv[4]), 1800, atoi(argv[5]), atoi(argv[6]),
@@ -418,14 +515,18 @@ extern "C" JNIEXPORT jstring JNICALL Java_dev_jorn_pocket_Native_convert(
     JNIEnv *env, jobject self, jint fd, jstring output, jint mode, jint size, jint bitrate,
     jboolean vk, jint container, jint effect, jint audioMode, jint requested) {
   auto path = env->GetStringUTFChars(output, nullptr);
-  if (!path) return nullptr;
+  if (!path) {
+    return nullptr;
+  }
   auto method = env->GetMethodID(env->GetObjectClass(self), "progress", "(ILjava/lang/String;)V");
   auto hardware =
       env->GetMethodID(env->GetObjectClass(self), "hardware", "(ZZIIDI)Ljava/lang/String;");
   FindHardware find = [&](bool hevc, bool encode, int w, int h, double fps, int rate) {
     auto value = (jstring)env->CallObjectMethod(self, hardware, (jboolean)hevc, (jboolean)encode, w,
                                                 h, fps, rate);
-    if (env->ExceptionCheck() || !value) throw runtime_error("MediaCodec capabilities");
+    if (env->ExceptionCheck() || !value) {
+      throw runtime_error("MediaCodec capabilities");
+    }
     const char *chars = env->GetStringUTFChars(value, nullptr);
     if (!chars) {
       env->DeleteLocalRef(value);
@@ -444,14 +545,20 @@ extern "C" JNIEXPORT jstring JNICALL Java_dev_jorn_pocket_Native_convert(
           auto text = env->NewStringUTF(msg.c_str());
           env->CallVoidMethod(self, method, p, text);
           env->DeleteLocalRef(text);
-          if (env->ExceptionCheck()) throw runtime_error("JNI");
+          if (env->ExceptionCheck()) {
+            throw runtime_error("JNI");
+          }
         },
         find);
   } catch (const exception &e) {
-    if (!env->ExceptionCheck()) env->ThrowNew(env->FindClass("java/io/IOException"), e.what());
+    if (!env->ExceptionCheck()) {
+      env->ThrowNew(env->FindClass("java/io/IOException"), e.what());
+    }
   }
   env->ReleaseStringUTFChars(output, path);
-  if (env->ExceptionCheck()) return nullptr;
+  if (env->ExceptionCheck()) {
+    return nullptr;
+  }
   return env->NewStringUTF(result.c_str());
 }
 #endif

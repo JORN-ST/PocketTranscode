@@ -1,5 +1,6 @@
 #pragma once
 #include <condition_variable>
+#include <cstdint>
 #include <functional>
 #include <mutex>
 #include <thread>
@@ -9,7 +10,7 @@
 // synchronized before the frame is handed to FFmpeg.
 class RowPool {
   int count, pending = 0;
-  unsigned long generation = 0;
+  uint64_t generation = 0;
   bool stopped = false;
   std::mutex mutex;
   std::condition_variable start, done;
@@ -21,27 +22,35 @@ class RowPool {
       stopped = true;
     }
     start.notify_all();
-    for (auto &t : workers)
-      if (t.joinable()) t.join();
+    for (auto &t : workers) {
+      if (t.joinable()) {
+        t.join();
+      }
+    }
   }
 
  public:
   explicit RowPool(int n) : count(n) {
     try {
-      for (int i = 1; i < count; ++i)
+      for (int i = 1; i < count; ++i) {
         workers.emplace_back([this, i] {
-          unsigned long seen = 0;
+          uint64_t seen = 0;
           std::unique_lock lock(mutex);
           for (;;) {
             start.wait(lock, [&] { return stopped || generation != seen; });
-            if (stopped) return;
+            if (stopped) {
+              return;
+            }
             seen = generation;
             lock.unlock();
             work(i, count);
             lock.lock();
-            if (--pending == 0) done.notify_one();
+            if (--pending == 0) {
+              done.notify_one();
+            }
           }
         });
+      }
     } catch (...) {
       stop();
       throw;
