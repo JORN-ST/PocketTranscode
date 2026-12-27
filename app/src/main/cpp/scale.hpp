@@ -44,15 +44,25 @@ class Scaler {
     void init(int w,int h){
         VkInstanceCreateInfo ci{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
         ok(vkCreateInstance(&ci,nullptr,&instance));
-        uint32_t count=1;
-        auto found=vkEnumeratePhysicalDevices(instance,&count,&physical);
-        if(found<0||!count) throw std::runtime_error("GPU");
-        vkGetPhysicalDeviceQueueFamilyProperties(physical,&count,nullptr);
-        std::vector<VkQueueFamilyProperties> families(count);
-        vkGetPhysicalDeviceQueueFamilyProperties(physical,&count,families.data());
+        uint32_t count=0;
+        ok(vkEnumeratePhysicalDevices(instance,&count,nullptr));
+        std::vector<VkPhysicalDevice> devices(count);
+        ok(vkEnumeratePhysicalDevices(instance,&count,devices.data()));
         uint32_t q=0;
-        while(q<count && !(families[q].queueFlags&VK_QUEUE_COMPUTE_BIT)) ++q;
-        if(q==count) throw std::runtime_error("compute");
+        for(auto candidate:devices){
+            VkPhysicalDeviceProperties props{};
+            vkGetPhysicalDeviceProperties(candidate,&props);
+            if(props.deviceType==VK_PHYSICAL_DEVICE_TYPE_CPU) continue;
+            uint32_t n=0;
+            vkGetPhysicalDeviceQueueFamilyProperties(candidate,&n,nullptr);
+            std::vector<VkQueueFamilyProperties> families(n);
+            vkGetPhysicalDeviceQueueFamilyProperties(candidate,&n,families.data());
+            for(uint32_t i=0;i<n;++i) if(families[i].queueFlags&VK_QUEUE_COMPUTE_BIT){
+                physical=candidate; q=i; break;
+            }
+            if(physical) break;
+        }
+        if(!physical) throw std::runtime_error("GPU compute unavailable");
         float priority=1;
         VkDeviceQueueCreateInfo qc{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
         qc.queueFamilyIndex=q; qc.queueCount=1; qc.pQueuePriorities=&priority;

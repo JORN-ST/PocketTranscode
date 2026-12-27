@@ -41,6 +41,7 @@ static string cpu() {
     return "x86";
 #endif
 }
+using FindHardware=function<string(bool,bool,int,int,double,int)>;
 struct Session {
     AVFormatContext *in=nullptr, *out=nullptr;
     AVPacket *pkt=av_packet_alloc();
@@ -58,7 +59,7 @@ struct Track {
     AVFrame *raw=av_frame_alloc(),*filtered=av_frame_alloc();
     AVPacket *packet=av_packet_alloc();
     AVFormatContext *out=nullptr;
-    string transform;
+    string transform,selected;
     int64_t last=AV_NOPTS_VALUE,origin=0;
     int64_t frames=0,packets=0;
     int effect=0;
@@ -69,7 +70,7 @@ struct Track {
         avfilter_graph_free(&graph);
         av_frame_free(&raw); av_frame_free(&filtered); av_packet_free(&packet);
     }
-    void open(Session &s,int idx,string codec,int limit,int kbps,bool hw,bool vk){
+    void open(Session &s,int idx,string codec,int limit,int kbps,bool hw,bool vk,const FindHardware &find){
         if(!packet||!raw||!filtered) throw bad_alloc();
         src=s.in->streams[idx]; out=s.out;
         auto p=src->codecpar;
@@ -78,17 +79,19 @@ struct Track {
         if(video && (p->color_trc==AVCOL_TRC_SMPTE2084 || p->color_trc==AVCOL_TRC_ARIB_STD_B67))
             throw runtime_error("HDR nie jest obsługiwany");
         const AVCodec *decoder=avcodec_find_decoder(p->codec_id);
-        if(video && hw) {
-            if(p->codec_id==AV_CODEC_ID_H264) decoder=avcodec_find_decoder_by_name("h264_mediacodec");
-            if(p->codec_id==AV_CODEC_ID_HEVC) decoder=avcodec_find_decoder_by_name("hevc_mediacodec");
-        }
+        auto fps=av_q2d(av_guess_frame_rate(s.in,src,nullptr));
+        if(!isfinite(fps)||fps<=0) fps=30;
+        bool hardwareDecode=video && hw && (p->codec_id==AV_CODEC_ID_H264||p->codec_id==AV_CODEC_ID_HEVC)
+            && !find(p->codec_id==AV_CODEC_ID_HEVC,false,p->width,p->height,fps,0).empty();
+        if(hardwareDecode)
+            decoder=avcodec_find_decoder_by_name(p->codec_id==AV_CODEC_ID_H264?"h264_mediacodec":"hevc_mediacodec");
         if(!decoder) throw runtime_error(video?"Brak dekodera obrazu":"Brak dekodera audio");
         dec=avcodec_alloc_context3(decoder);
         if(!dec) throw bad_alloc();
         check(avcodec_parameters_to_context(dec,p),"Parametry");
         dec->pkt_timebase=src->time_base;
         dec->thread_count=video?3:1;
-        if(video && hw) av_opt_set_int(dec->priv_data,"ndk_codec",1,0);
+        if(hardwareDecode) av_opt_set_int(dec->priv_data,"ndk_codec",1,0);
         check(avcodec_open2(dec,decoder,nullptr),"Dekoder");
         auto encoder=avcodec_find_encoder_by_name(video?codec.c_str():"aac");
         if(!encoder) throw runtime_error("Brak kodera "+codec);
@@ -127,7 +130,13 @@ struct Track {
             enc->gop_size=60;
             enc->max_b_frames=0;
             enc->pix_fmt=codec=="mpeg4"?AV_PIX_FMT_YUV420P:AV_PIX_FMT_NV12;
-            if(codec!="mpeg4") av_opt_set_int(enc->priv_data,"ndk_codec",1,0);
+            if(codec!="mpeg4"){
+                auto name=find(codec=="hevc_mediacodec",true,enc->width,enc->height,av_q2d(enc->framerate),kbps*1000);
+                if(name.empty()) throw runtime_error("Brak zgodnego sprzętowego kodera "+codec);
+                check(av_opt_set(enc->priv_data,"codec_name",name.c_str(),0),"MediaCodec name");
+                check(av_opt_set_int(enc->priv_data,"ndk_codec",1,0),"MediaCodec NDK");
+                selected=name;
+            }
             wantGpu=vk && transform.empty() && (dec->width!=enc->width||dec->height!=enc->height);
         } else {
             enc->sample_rate=48000;
@@ -238,7 +247,7 @@ struct Track {
     }
 };
 using Notify=function<void(int,string)>;
-static string run(int fd,const char *path,string codec,int limit,int kbps,bool hw,bool vk,int container,int effect,Notify notify){
+static string run(int fd,const char *path,string codec,int limit,int kbps,bool hw,bool vk,int container,int effect,Notify notify,const FindHardware &find){
     Session s;
     if(!s.pkt) throw bad_alloc();
     AVDictionary *opts=nullptr;
@@ -253,11 +262,11 @@ static string run(int fd,const char *path,string codec,int limit,int kbps,bool h
     check(avformat_alloc_output_context2(&s.out,nullptr,container==2?"matroska":container==1?"mov":"mp4",path),"MP4");
     Track video,audio;
     video.effect=effect;
-    video.open(s,v,codec,limit,kbps,hw,vk);
-    if(a>=0) audio.open(s,a,"",0,0,false,false);
+    video.open(s,v,codec,limit,kbps,hw,vk,find);
+    if(a>=0) audio.open(s,a,"",0,0,false,false,find);
     check(avio_open(&s.out->pb,path,AVIO_FLAG_WRITE),"Plik wynikowy");
     check(avformat_write_header(s.out,nullptr),"Nagłówek");
-    string route=cpu()+" · "+video.dec->codec->name+" → "+codec;
+    string route=cpu()+" · "+video.dec->codec->name+" → "+(video.selected.empty()?codec:video.selected);
     int previous=-1;
     while((status=av_read_frame(s.in,s.pkt))>=0){
         active();
@@ -277,19 +286,23 @@ static string run(int fd,const char *path,string codec,int limit,int kbps,bool h
     check(avio_closep(&s.out->pb),"Zamknięcie pliku");
     return route+(video.usedGpu?" · Vulkan":"")+" · "+to_string(video.frames)+" kl.";
 }
-static string convert(int fd,const char *path,int mode,int size,int rate,bool vk,int container,int effect,Notify notify){
+static string convert(int fd,const char *path,int mode,int size,int rate,bool vk,int container,int effect,Notify notify,const FindHardware &find){
     string error;
-    for(int pass=0;pass<3;++pass){
-        if(mode==3 && pass<2) continue;
-        if(pass==2 && (mode==1||mode==2)) break;
-        active();
-        if(lseek(fd,0,SEEK_SET)<0) throw runtime_error("Wybierz lokalny plik z dostępem swobodnym");
-        string codec=pass==2?"mpeg4":mode==2?"hevc_mediacodec":"h264_mediacodec";
-        try { return run(fd,path,codec,size,rate,pass==0,vk,container,effect,notify); }
-        catch(const exception &e){
-            error=e.what();
-            fprintf(stderr,"%s: %s\n",codec.c_str(),e.what());
-            unlink(path);
+    if(mode<0||mode>3) throw runtime_error("Nieprawidłowy kodek");
+    const char* names[] = {"h264_mediacodec","hevc_mediacodec","mpeg4"};
+    for(int i=0;i<3;++i){
+        if((mode==1&&i!=0)||(mode==2&&i!=1)||(mode==3&&i!=2)) continue;
+        string codec=names[i];
+        for(int pass=0;pass<(i==2?1:2);++pass){
+            active();
+            if(lseek(fd,0,SEEK_SET)<0) throw runtime_error("Wybierz lokalny plik z dostępem swobodnym");
+            try { return run(fd,path,codec,size,rate,i!=2&&pass==0,vk,container,effect,notify,find); }
+            catch(const exception &e){
+                error=e.what();
+                fprintf(stderr,"%s: %s\n",codec.c_str(),e.what());
+                unlink(path);
+                active();
+            }
         }
     }
     throw runtime_error(error);
@@ -300,7 +313,7 @@ int main(int argc,char **argv){
     int fd=open(argv[1],O_RDONLY);
     if(fd<0||access(argv[2],F_OK)==0) return 3;
     try{
-        auto result=convert(fd,argv[2],atoi(argv[3]),atoi(argv[4]),1800,atoi(argv[5]),atoi(argv[6]),atoi(argv[7]),[](int,string){});
+        auto result=convert(fd,argv[2],atoi(argv[3]),atoi(argv[4]),1800,atoi(argv[5]),atoi(argv[6]),atoi(argv[7]),[](int,string){},[](bool,bool,int,int,double,int){return string();});
         puts(result.c_str());
     }catch(const exception &e){fprintf(stderr,"%s\n",e.what());return 1;}
 }
@@ -312,6 +325,17 @@ extern "C" JNIEXPORT jstring JNICALL Java_dev_jorn_pocket_Native_convert(
     auto path=env->GetStringUTFChars(output,nullptr);
     if(!path) return nullptr;
     auto method=env->GetMethodID(env->GetObjectClass(self),"progress","(ILjava/lang/String;)V");
+    auto hardware=env->GetMethodID(env->GetObjectClass(self),"hardware","(ZZIIDI)Ljava/lang/String;");
+    FindHardware find=[&](bool hevc,bool encode,int w,int h,double fps,int rate){
+        auto value=(jstring)env->CallObjectMethod(self,hardware,(jboolean)hevc,(jboolean)encode,w,h,fps,rate);
+        if(env->ExceptionCheck()||!value) throw runtime_error("MediaCodec capabilities");
+        const char *chars=env->GetStringUTFChars(value,nullptr);
+        if(!chars){env->DeleteLocalRef(value);throw bad_alloc();}
+        string name=chars;
+        env->ReleaseStringUTFChars(value,chars);
+        env->DeleteLocalRef(value);
+        return name;
+    };
     string result;
     try {
         result=convert(fd,path,mode,size,bitrate,vk,container,effect,[&](int p,string msg){
@@ -319,7 +343,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_dev_jorn_pocket_Native_convert(
             env->CallVoidMethod(self,method,p,text);
             env->DeleteLocalRef(text);
             if(env->ExceptionCheck()) throw runtime_error("JNI");
-        });
+        },find);
     } catch(const exception &e){
         if(!env->ExceptionCheck()) env->ThrowNew(env->FindClass("java/io/IOException"),e.what());
     }

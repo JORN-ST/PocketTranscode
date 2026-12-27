@@ -1,4 +1,4 @@
-# PocketTranscode · Android 0.6.1
+# PocketTranscode · Android 0.7
 
 Android converter with offline local processing and optional SSH export. Kotlin and Compose for the app, C++20 with static FFmpeg libraries for video and audio. No Termux, Python or external executables needed on the phone. For the historical CLI see [v0.1](https://github.com/JORN-ST/PocketTranscode/releases/tag/v0.1).
 
@@ -12,9 +12,9 @@ Preview the selected video, choose a container, codec, long-edge cap (854, 1280,
 
 ## Processing
 
-- Auto tries Android MediaCodec H.264 with hardware-assisted decode where possible, retries with software decoding, then MPEG-4 Part 2 on CPU. Explicit H.264 and HEVC never silently change output codec. MediaCodec availability depends on the device.
+- Auto probes Android hardware MediaCodec AVC and HEVC capabilities for the requested size, frame rate and bitrate, tries compatible encoders, retries with software decoding, then MPEG-4 Part 2 on CPU. Explicit H.264 and HEVC never silently change output codec. MediaCodec availability depends on the device.
 - CPU uses FFmpeg runtime SIMD including ARMv7 NEON. AAC stereo at 128 kb/s, 48 kHz. MP4, MOV or MKV output.
-- Optional Vulkan compute performs bilinear scaling of even-sized planar YUV420 or NV12 frames without rotation. Uses host-visible staging buffers with copies, one dispatch per plane. Other layouts, rotation and GPU setup failures use the CPU scaler. No zero-copy or guaranteed speedup.
+- Automatic Vulkan compute (can be disabled) performs bilinear scaling of even-sized planar YUV420 or NV12 frames without rotation. Uses host-visible staging buffers with copies, one dispatch per plane. Other layouts, rotation and GPU setup failures use the CPU scaler. No zero-copy or guaranteed speedup.
 - Notification with cancellation and foreground execution. Output is finalized before publication through MediaStore.
 - ARMv7 requires NEON. Android 10+ (API 29), target/compile 37. ARM64 and x86_64 are also build targets.
 

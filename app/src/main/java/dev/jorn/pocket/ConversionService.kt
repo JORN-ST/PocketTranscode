@@ -18,6 +18,8 @@ object Native {
     val state = MutableStateFlow(Status())
     @Volatile var report: ((Int, String) -> Unit)? = null
     fun progress(p: Int, info: String) { report?.invoke(p, info) }
+    fun hardware(hevc:Boolean, encode:Boolean, w:Int, h:Int, fps:Double, rate:Int):String =
+        Acceleration.find(hevc,encode,w,h,fps,rate)
     external fun convert(fd: Int, path: String, mode: Int, size: Int, kbps: Int, vk: Boolean, container: Int, effect: Int): String
     external fun reset()
     external fun stop()

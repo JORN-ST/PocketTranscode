@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7 — Adaptive acceleration
+
+- Query MediaCodec hardware capability for dimensions, FPS and bitrate, try AVC then HEVC, fallback to MPEG-4 CPU.
+- Enable automatic Vulkan scaling with a real compute-capable GPU, retaining CPU fallback.
+- Provide separate ARMv7 NEON and ARM64 APKs.
+
 ## 0.6.1 — System themes
 
 - Studio now follows the Android light or dark setting, including the launch window, account controls, filters and export summary.

@@ -103,7 +103,7 @@ class MainActivity : ComponentActivity() {
         var effect by rememberSaveable { mutableIntStateOf(0) }
         var size by rememberSaveable { mutableIntStateOf(1) }
         var rate by rememberSaveable { mutableFloatStateOf(3f) }
-        var vk by rememberSaveable { mutableStateOf(false) }
+        var vk by rememberSaveable { mutableStateOf(true) }
         var advanced by rememberSaveable { mutableStateOf(false) }
         var menu by remember { mutableStateOf(false) }
         val clip by produceState(Clip(),input) {
@@ -212,10 +212,10 @@ class MainActivity : ComponentActivity() {
                     Text("Bitrate · ${rate.toInt()} Mb/s",color=MaterialTheme.colorScheme.onSurface)
                     Slider(value=rate,onValueChange={rate=it},valueRange=1f..20f,steps=18,enabled=enabled)
                     if(!remote) Row(verticalAlignment=Alignment.CenterVertically) {
-                        Text("Skalowanie Vulkan • eksperymentalne",color=colors.onSurfaceVariant,modifier=Modifier.weight(1f))
+                        Text("Automatyczne skalowanie GPU • Vulkan",color=colors.onSurfaceVariant,modifier=Modifier.weight(1f))
                         Switch(vk,{vk=it},enabled=enabled)
                     }
-                    Text(if(remote)"Komputer • FFmpeg, kodowanie CPU, dźwięk AAC stereo." else "Auto wybiera H.264, awaryjnie MPEG-4 na CPU. Dźwięk AAC stereo.",color=colors.onSurfaceVariant)
+                    Text(if(remote)"Komputer • FFmpeg, kodowanie CPU, dźwięk AAC stereo." else "Auto sprawdza sprzętowe H.264 i HEVC. W razie potrzeby użyje MPEG-4 na CPU. Dźwięk AAC stereo.",color=colors.onSurfaceVariant)
                 }
                 Spacer(Modifier.height(6.dp))
             }

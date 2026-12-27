@@ -5,7 +5,7 @@ Wydanie testowe dla ARMv7 + NEON. Nie wymaga Termuksa. Zainstaluj APK z wydania 
 1. Wybierz lokalny film SDR. Dotknij podglądu, aby otworzyć oryginał. Po zmianie filtra użyj suwaka albo przeciągnij pionowy podział na klatce. Podgląd nie jest pełnym odtwarzaniem przefiltrowanego filmu.
 2. Pozostaw Telefon albo wybierz [Komputer](DESKTOP.md). Dopiero przycisk Wyślij rozpoczyna przesyłanie materiału.
 3. Wybierz profil. Mały ustawia maksymalnie 854 px i 1 Mb/s, Balans 1280 px i 3 Mb/s, Jakość 1920 px i 8 Mb/s. Wymiary dotyczą dłuższego boku. Dla pionowego 9:16 przy 720p otrzymasz 720 × 1280. Etykieta 480p oznacza limit 854 px. Wynik może się różnić przy niestandardowych proporcjach. Oryginał zachowuje rozmiar, ale nadal koduje film ponownie.
-4. Wybierz MP4, MOV lub MKV, kodek i efekt. Podgląd koloru jest przybliżony. Ustawienia zaawansowane pozwalają zmienić bitrate i włączyć Vulkan na telefonie. Dla Motoroli e15 zacznij od Auto z wyłączonym Vulkanem.
+4. Wybierz MP4, MOV lub MKV, kodek i efekt. Podgląd koloru jest przybliżony. Ustawienia zaawansowane pozwalają zmienić bitrate i włączyć Vulkan na telefonie. Tryb Auto sprawdza możliwości sprzętowe urządzenia. Vulkan jest domyślnie aktywny; wyłącz go, jeśli sterownik działa wolno.
 5. Dotknij Eksportuj. Po zakończeniu wybierz Odtwórz wynik lub otwórz Movies/PocketTranscode. Szacunek rozmiaru zakłada stały bitrate i obecność dźwięku. Zapewnij miejsce na plik tymczasowy i docelowy.
 
 ## Zakres weryfikacji
