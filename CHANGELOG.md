@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3 — Export controls · 2026-12-27
+
+- Added film preview, expected output dimensions, bitrate size estimate, MOV and MKV alongside MP4.
+- Added mono, sepia, negative and contrast in C++ for planar YUV420 and NV12. The negative filter includes an ARM NEON path.
+- Added an opt-in MOTO_E15=1 FFmpeg build for profiling. The default remains the faster measured baseline.
+- MOV/HEVC produced one teardown warning in the tuned harness. See the device report.
+
 ## 0.2 — Android preview · 2026-12-27
 
 - Replaced the Termux script with Kotlin/Compose, a foreground service and a JNI C++20 conversion engine. API 29–37.

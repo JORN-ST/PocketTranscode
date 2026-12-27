@@ -18,7 +18,7 @@ object Native {
     val state = MutableStateFlow(Status())
     @Volatile var report: ((Int, String) -> Unit)? = null
     fun progress(p: Int, info: String) { report?.invoke(p, info) }
-    external fun convert(fd: Int, path: String, mode: Int, size: Int, kbps: Int, vk: Boolean): String
+    external fun convert(fd: Int, path: String, mode: Int, size: Int, kbps: Int, vk: Boolean, container: Int, effect: Int): String
     external fun reset()
     external fun stop()
 }
@@ -65,17 +65,18 @@ class ConversionService : Service() {
         scope.launch {
             var temp: File?=null
             try {
-                val file=File.createTempFile("pocket-", ".mp4",cacheDir)
+                val format=intent.getIntExtra("format",0)
+                val file=File.createTempFile("pocket-", "."+extensions[format],cacheDir)
                 temp=file
                 val route=requireNotNull(contentResolver.openFileDescriptor(input,"r")).use {
                     Native.convert(it.fd,file.absolutePath,intent.getIntExtra("mode",0),
                         intent.getIntExtra("size",1280),intent.getIntExtra("rate",3000),
-                        intent.getBooleanExtra("vk",false))
+                        intent.getBooleanExtra("vk",false),format,intent.getIntExtra("effect",0))
                 }
                 check(!aborted)
                 Native.state.value=Status(true,99,"Zapisywanie do Filmów…")
-                val uri=publish(file)
-                Native.state.value=Status(false,100,"Zapisano w Movies/PocketTranscode\n$route",uri)
+                val uri=publish(file,format)
+                Native.state.value=Status(false,100,"${extensions[format].uppercase()} • ${megabytes(file.length())} • Movies/PocketTranscode\n$route",uri)
             } catch(e: Exception) {
                 Native.state.value=Status(info=if(aborted) "Anulowano" else "Błąd • ${e.message}")
             } finally {
@@ -90,11 +91,11 @@ class ConversionService : Service() {
         }
         return START_NOT_STICKY
     }
-    private fun publish(file: File): Uri {
+    private fun publish(file: File, format: Int): Uri {
         val values=ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME,"Pocket-${System.currentTimeMillis()}.mp4")
+            put(MediaStore.MediaColumns.DISPLAY_NAME,"Pocket-${System.currentTimeMillis()}.${extensions[format]}")
             put(MediaStore.MediaColumns.RELATIVE_PATH,"Movies/PocketTranscode")
-            put(MediaStore.MediaColumns.MIME_TYPE,"video/mp4")
+            put(MediaStore.MediaColumns.MIME_TYPE,types[format])
             put(MediaStore.MediaColumns.IS_PENDING,1)
         }
         val uri=requireNotNull(contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,values))

@@ -2,14 +2,15 @@ package dev.jorn.pocket
 
 import android.Manifest
 import android.content.Intent
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.*
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -19,75 +20,185 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import kotlinx.coroutines.*
+import kotlin.math.*
 
-private val mint=Color(0xFF90F2C2)
-private val ink=Color(0xFF10191E)
-private val dim=Color(0xFFB4C7CB)
+val extensions=listOf("mp4","mov","mkv")
+val types=listOf("video/mp4","video/quicktime","video/x-matroska")
+fun megabytes(bytes:Long)="%.1f MB".format(bytes/1e6)
+private val mint=Color(0xFF80F2CB)
+private val ink=Color(0xFF0B121B)
+private val dim=Color(0xFFA9BAC9)
+private val slate=Color(0xFF1F2C3B)
+private val shape=RoundedCornerShape(14.dp)
+private val effects=listOf("Brak","Mono","Sepia","Negatyw","Kontrast")
+private val codecs=listOf("Auto","H.264","HEVC","CPU • MPEG-4")
+private val sizes=listOf(854,1280,1920,16384)
 private val palette=darkColorScheme(primary=mint,onPrimary=ink,background=ink,
-    surface=Color(0xFF1C292F),onSurface=Color.White,secondaryContainer=mint,
+    surface=slate,onSurface=Color.White,secondaryContainer=mint,
     onSecondaryContainer=ink,outline=Color(0xFF52676D))
 
+private data class Clip(val name:String="",val bytes:Long=0,val w:Int=0,val h:Int=0,
+    val seconds:Long=0,val image:ImageBitmap?=null) {
+    fun dimensions(limit:Int):String {
+        if(w<=0||h<=0) return "—"
+        val scale=min(1.0,limit.toDouble()/max(w,h))
+        fun side(n:Int)=max(2,2*(n*scale/2).roundToInt())
+        return "${side(w)} × ${side(h)}"
+    }
+}
+
+private fun tint(effect:Int):ColorFilter? {
+    if(effect==0) return null
+    val matrix=ColorMatrix()
+    when(effect){
+        1,2 -> {
+            matrix.setToSaturation(0f)
+            if(effect==2){ matrix[0,4]=32f; matrix[1,4]=-6f; matrix[2,4]=-44f }
+        }
+        3,4 -> for(i in 0..2){
+            matrix[i,i]=if(effect==3) -1f else 1.25f
+            matrix[i,4]=if(effect==3) 255f else -32f
+        }
+    }
+    return ColorFilter.colorMatrix(matrix)
+}
+
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
+    override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent { MaterialTheme(colorScheme=palette) { Converter() } }
     }
+    private fun readClip(uri:Uri):Clip {
+        var name="Film"
+        var bytes=0L
+        contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE),null,null,null)?.use {
+            if(it.moveToFirst()){name=it.getString(0)?:"Film"; bytes=it.getLong(1)}
+        }
+        val m=MediaMetadataRetriever()
+        try {
+            m.setDataSource(this,uri)
+            fun meta(key:Int)=m.extractMetadata(key)?.toIntOrNull()?:0
+            val w=meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+            val h=meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+            val swap=meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)%180!=0
+            val duration=meta(MediaMetadataRetriever.METADATA_KEY_DURATION)/1000L
+            val preview=runCatching { m.getScaledFrameAtTime(-1,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,960,640)?.asImageBitmap() }.getOrNull()
+            return Clip(name,bytes,if(swap) h else w,if(swap) w else h,duration,preview)
+        } finally { m.release() }
+    }
+    private fun play(uri:Uri){
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,contentResolver.getType(uri)?:"video/*")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }.onFailure {
+            Toast.makeText(this,"Brak odtwarzacza",Toast.LENGTH_SHORT).show()
+        }
+    }
     @Composable private fun Converter() {
         var input by rememberSaveable { mutableStateOf<Uri?>(null) }
-        var name by rememberSaveable { mutableStateOf("") }
         var mode by rememberSaveable { mutableIntStateOf(0) }
-        var size by rememberSaveable { mutableIntStateOf(2) }
+        var format by rememberSaveable { mutableIntStateOf(0) }
+        var effect by rememberSaveable { mutableIntStateOf(0) }
+        var size by rememberSaveable { mutableIntStateOf(1) }
         var rate by rememberSaveable { mutableFloatStateOf(3f) }
         var vk by rememberSaveable { mutableStateOf(false) }
+        var advanced by rememberSaveable { mutableStateOf(false) }
+        var menu by remember { mutableStateOf(false) }
+        val clip by produceState(Clip(),input) {
+            value=Clip()
+            val uri=input?:return@produceState
+            value=withContext(Dispatchers.IO){runCatching{readClip(uri)}.getOrDefault(Clip("Film"))}
+        }
         val state by Native.state.collectAsState()
-        val sizes=listOf(640,854,1280,1920,3840)
         val picker=rememberLauncherForActivityResult(OpenDocument()) { uri ->
             if(uri!=null) {
                 input=uri
-                name=runCatching {
-                    contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)
-                        ?.use { if(it.moveToFirst()) it.getString(0) else null }
-                }.getOrNull() ?: "Wybrany film"
                 if(!state.busy) Native.state.value=Status()
             }
         }
         val notify=rememberLauncherForActivityResult(RequestPermission()) {}
-        Column(Modifier.fillMaxSize().background(ink).safeDrawingPadding()
-            .verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement=Arrangement.spacedBy(14.dp)) {
-            Text("POCKET   /   TRANSCODE     0.2",color=mint,fontSize=12.sp,
-                fontWeight=FontWeight.Bold,letterSpacing=2.sp)
-            Text("Konwersja filmu",color=Color.White,fontWeight=FontWeight.Bold,fontSize=30.sp)
-            Surface(shape=RoundedCornerShape(20.dp),modifier=Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text(name.ifBlank{"Wybierz film z telefonu"},fontSize=18.sp,maxLines=2)
-                    Text("Lokalnie   →   MP4  /  AAC stereo",color=dim)
-                    OutlinedButton(onClick={picker.launch(arrayOf("video/*"))},enabled=!state.busy) {
-                        Text(if(input==null) "Wybierz plik" else "Zmień plik")
+        val enabled=!state.busy
+        val estimate=if(clip.seconds>0) "  ·  ≈ "+megabytes(((rate+.128)*125000*clip.seconds).toLong()) else ""
+        Column(Modifier.fillMaxSize().background(ink).safeDrawingPadding().padding(horizontal=18.dp)) {
+            Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                Text("▷",fontSize=28.sp,color=mint,fontWeight=FontWeight.Bold)
+                Text("  PocketTranscode",fontWeight=FontWeight.Bold,fontSize=21.sp,color=Color.White,modifier=Modifier.weight(1f))
+                Text("0.3",color=dim)
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.fillMaxWidth().aspectRatio(2.1f).clip(shape).background(slate)
+                    .clickable(enabled=enabled){input?.let{play(it)}?:picker.launch(arrayOf("video/*"))},
+                    contentAlignment=Alignment.Center){
+                    clip.image?.let{Image(it,"Podgląd",Modifier.fillMaxSize(),contentScale=ContentScale.Crop,colorFilter=tint(effect))}
+                    Text(if(input==null) "＋   Wybierz film" else "▶",color=Color.White,fontSize=18.sp,
+                        modifier=Modifier.background(Color.Black.copy(.64f),RoundedCornerShape(32.dp)).padding(16.dp))
+                    if(clip.seconds>0) Text("%02d:%02d".format(clip.seconds/60,clip.seconds%60),color=Color.White,
+                        modifier=Modifier.align(Alignment.BottomEnd).padding(10.dp).background(Color.Black.copy(.75f),shape).padding(6.dp))
+                }
+                if(input!=null) Row(verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.weight(1f)){
+                        Text(clip.name,color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Bold)
+                        Text(clip.dimensions(16384)+(if(clip.bytes>0)"  ·  "+megabytes(clip.bytes) else ""),color=dim,fontSize=14.sp)
+                    }
+                    TextButton({picker.launch(arrayOf("video/*"))},enabled=enabled){Text("Zmień")}
+                }
+                Label("Format")
+                Options(extensions.map{it.uppercase()},format,enabled){format=it}
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                    Label("Kodek")
+                    Box {
+                        TextButton({menu=true},enabled=enabled){Text(codecs[mode]+"  ⌄")}
+                        DropdownMenu(menu,{menu=false}){
+                            codecs.forEachIndexed{i,name-> DropdownMenuItem({Text(name)},{mode=i;menu=false}) }
+                        }
                     }
                 }
-            }
-            Choices("Kodowanie",listOf("Auto","H.264","HEVC","CPU"),mode,!state.busy){mode=it}
-            Text(listOf("Najpierw H.264, awaryjnie MPEG-4 na CPU.",
-                "H.264 przez Android MediaCodec.","HEVC przez Android MediaCodec.",
-                "MPEG-4 Part 2 na CPU.")[mode],color=dim,fontSize=13.sp)
-            Choices("Dłuższy bok • px",sizes.map{it.toString()},size,!state.busy){size=it}
-            Text("Bitrate obrazu   ·   ${rate.toInt()} Mb/s",color=Color.White)
-            Slider(value=rate,onValueChange={rate=it},valueRange=1f..20f,steps=18,enabled=!state.busy)
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Skalowanie Vulkan",color=Color.White)
-                    Text("Eksperymentalne • z powrotem do CPU",color=dim,fontSize=12.sp)
+                HorizontalDivider(color=slate)
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                    Label("Rozdzielczość")
+                    Text(clip.dimensions(sizes[size]),color=mint,fontWeight=FontWeight.Bold)
                 }
-                Switch(checked=vk,onCheckedChange={vk=it},enabled=!state.busy)
+                Options(listOf("480p","720p","1080p","Oryginał"),size,enabled){size=it}
+                Label("Filtry")
+                Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                    effects.forEachIndexed{i,title->
+                        Column(Modifier.weight(1f).clickable(enabled=enabled){effect=i},horizontalAlignment=Alignment.CenterHorizontally){
+                            Box(Modifier.fillMaxWidth().aspectRatio(1.12f).clip(shape).background(slate)
+                                .border(if(effect==i) 2.dp else 0.dp,if(effect==i) mint else slate,shape),contentAlignment=Alignment.Center){
+                                clip.image?.let{Image(it,null,Modifier.fillMaxSize().padding(3.dp).clip(shape),
+                                    contentScale=ContentScale.Crop,colorFilter=tint(i))}?:Text("◉",color=dim)
+                            }
+                            Text(title,fontSize=11.sp,color=if(effect==i) mint else dim)
+                        }
+                    }
+                }
+                HorizontalDivider(color=slate)
+                Row(Modifier.fillMaxWidth().clickable{advanced=!advanced}.padding(vertical=8.dp),
+                    horizontalArrangement=Arrangement.SpaceBetween){
+                    Label("Zaawansowane");Text(if(advanced)"−" else "+",color=mint)
+                }
+                if(advanced){
+                    Text("Bitrate · ${rate.toInt()} Mb/s",color=Color.White)
+                    Slider(value=rate,onValueChange={rate=it},valueRange=1f..20f,steps=18,enabled=enabled)
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text("Skalowanie Vulkan • eksperymentalne",color=dim,modifier=Modifier.weight(1f))
+                        Switch(vk,{vk=it},enabled=enabled)
+                    }
+                    Text("Auto wybiera H.264, awaryjnie MPEG-4 na CPU. Dźwięk AAC stereo.",color=dim)
+                }
+                Spacer(Modifier.height(6.dp))
             }
             if(state.busy) LinearProgressIndicator(progress={state.percent/100f},modifier=Modifier.fillMaxWidth())
-            if(state.info.isNotBlank()) Text(state.info,color=dim)
-            Button(enabled=state.busy||input!=null,modifier=Modifier.fillMaxWidth().height(56.dp),
+            if(state.info.isNotBlank()) Text(state.info,color=dim,fontSize=12.sp,maxLines=3)
+            state.result?.let { uri -> TextButton({play(uri)}){Text("Odtwórz wynik")} }
+            Button(enabled=state.busy||input!=null,shape=shape,modifier=Modifier.fillMaxWidth().padding(vertical=10.dp).height(54.dp),
                 onClick={
                     val service=Intent(this@MainActivity,ConversionService::class.java)
                     if(state.busy) startService(service.setAction("cancel"))
@@ -96,28 +207,21 @@ class MainActivity : ComponentActivity() {
                             notify.launch(Manifest.permission.POST_NOTIFICATIONS)
                         startForegroundService(service.setData(input).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             .putExtra("mode",mode).putExtra("size",sizes[size])
+                            .putExtra("format",format).putExtra("effect",effect)
                             .putExtra("rate",rate.toInt()*1000).putExtra("vk",vk))
                     }
-                }) { Text(if(state.busy) "Anuluj   ·   ${state.percent}%" else "Konwertuj do MP4",fontSize=17.sp) }
-            state.result?.let { uri ->
-                TextButton(onClick={
-                    runCatching { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"video/mp4")
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }.onFailure {
-                        Toast.makeText(this@MainActivity,"Brak odtwarzacza",Toast.LENGTH_SHORT).show()
-                    }
-                }) { Text("Odtwórz wynik") }
-            }
+                }) { Text(if(state.busy) "Anuluj   ·   ${state.percent}%" else "Konwertuj$estimate",fontSize=17.sp,fontWeight=FontWeight.Bold) }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable private fun Choices(label:String,items:List<String>,selected:Int,enabled:Boolean,onPick:(Int)->Unit) {
-    Column {
-        Text(label,color=Color.White,fontWeight=FontWeight.Medium)
-        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            items.forEachIndexed { index,item ->
-                FilterChip(selected==index,{onPick(index)},{Text(item)},enabled=enabled)
+@Composable private fun Label(s:String){Text(s,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=17.sp)}
+@Composable private fun Options(items:List<String>,selected:Int,enabled:Boolean,onPick:(Int)->Unit){
+    Row(Modifier.fillMaxWidth().clip(shape).background(slate),horizontalArrangement=Arrangement.spacedBy(1.dp)){
+        items.forEachIndexed{i,title->
+            Box(Modifier.weight(1f).background(if(selected==i) mint else slate,shape)
+                .clickable(enabled=enabled){onPick(i)}.heightIn(min=44.dp),contentAlignment=Alignment.Center){
+                Text(title,color=if(selected==i) ink else Color.White,fontWeight=FontWeight.SemiBold,fontSize=14.sp)
             }
         }
     }

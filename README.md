@@ -1,13 +1,17 @@
-# PocketTranscode · Android 0.2
+# PocketTranscode · Android 0.3
 
 An offline Android converter. Kotlin and Compose for the app, C++20 with static FFmpeg libraries for video and audio. No Termux, Python or external executables needed on the phone. For the historical CLI see [v0.1](https://github.com/JORN-ST/PocketTranscode/releases/tag/v0.1).
 
 Choose a local SDR video and select a maximum long edge and bitrate. Files are written under Movies/PocketTranscode. The original is never opened for writing. Allow enough space for two copies of the output during publication. Files from non-seekable providers and HDR transfers PQ/HLG are unsupported. One video and up to one audio stream are processed. Subtitles and additional tracks are omitted.
 
+## Export controls
+
+Preview the selected video, choose a container, codec, long-edge cap (854, 1280, 1920 or original up to 16384 pixels), and one effect. The preview is approximate. Dimensions assume square pixels. Smaller inputs keep their size. The output size estimate uses the selected bitrate and duration. File size and actual bitrate can differ. The thumbnail play action opens the original video.
+
 ## Processing
 
 - Auto tries Android MediaCodec H.264 with hardware-assisted decode where possible, retries with software decoding, then MPEG-4 Part 2 on CPU. Explicit H.264 and HEVC never silently change output codec. MediaCodec availability depends on the device.
-- CPU uses FFmpeg runtime SIMD including ARMv7 NEON. AAC stereo at 128 kb/s, 48 kHz. MP4 output.
+- CPU uses FFmpeg runtime SIMD including ARMv7 NEON. AAC stereo at 128 kb/s, 48 kHz. MP4, MOV or MKV output.
 - Optional Vulkan compute performs bilinear scaling of even-sized planar YUV420 or NV12 frames without rotation. Uses host-visible staging buffers with copies, one dispatch per plane. Other layouts, rotation and GPU setup failures use the CPU scaler. No zero-copy or guaranteed speedup.
 - Notification with cancellation and foreground execution. Output is finalized before publication through MediaStore.
 - ARMv7 requires NEON. Android 10+ (API 29), target/compile 37. ARM64 and x86_64 are also build targets.
@@ -23,7 +27,7 @@ ABIS=armeabi-v7a scripts/ffmpeg.sh
 ./gradlew :app:assembleDebug -PpocketAbi=armeabi-v7a
 ```
 
-For a universal APK omit both ABI restrictions. APKs are in app/build/outputs/apk. Use the same keystore for updates. Release enables C++ interprocedural optimization. To reproduce the native device harness, run scripts/test-arm.sh and execute test-arm INPUT NEW_OUTPUT MODE LONG_EDGE VULKAN on an ARMv7 device. Mode 0 auto, 1 AVC, 2 HEVC, 3 CPU. Vulkan 0 or 1.
+For a universal APK omit both ABI restrictions. APKs are in app/build/outputs/apk. Use the same keystore for updates. Release enables C++ interprocedural optimization. To reproduce the native device harness, run scripts/test-arm.sh and execute test-arm INPUT NEW_OUTPUT MODE LONG_EDGE VULKAN CONTAINER EFFECT on an ARMv7 device. Mode 0 auto, 1 AVC, 2 HEVC, 3 CPU. Vulkan 0 or 1. Container 0 MP4, 1 MOV, 2 MKV. Effect 0 original, 1 mono, 2 sepia, 3 negative, 4 contrast.
 
 ## Dependencies
 

@@ -22,6 +22,7 @@ extern "C" {
 #include <jni.h>
 #endif
 #include "scale.hpp"
+#include "effects.hpp"
 using namespace std;
 static atomic<bool> cancelled{false};
 static void check(int code, string step) {
@@ -60,6 +61,7 @@ struct Track {
     string transform;
     int64_t last=AV_NOPTS_VALUE,origin=0;
     int64_t frames=0,packets=0;
+    int effect=0;
     bool video=false,wantGpu=false,usedGpu=false;
     unique_ptr<Scaler> gpu;
     ~Track(){
@@ -175,6 +177,7 @@ struct Track {
     }
     void encode(AVFrame *f){
         if(f){
+            if(video) applyEffect(f,effect);
             auto pts=f->pts;
             auto delta=video?av_rescale_q(1,av_inv_q(enc->framerate),enc->time_base):enc->frame_size;
             if(pts==AV_NOPTS_VALUE) pts=last==AV_NOPTS_VALUE?0:last+delta;
@@ -192,7 +195,7 @@ struct Track {
             if(video && packet->duration<=0) packet->duration=av_rescale_q(1,av_inv_q(enc->framerate),enc->time_base);
             av_packet_rescale_ts(packet,enc->time_base,dst->time_base);
             packet->stream_index=dst->index;
-            check(av_interleaved_write_frame(out,packet),"Zapis MP4");
+            check(av_interleaved_write_frame(out,packet),"Zapis filmu");
             ++packets;
         }
     }
@@ -235,7 +238,7 @@ struct Track {
     }
 };
 using Notify=function<void(int,string)>;
-static string run(int fd,const char *path,string codec,int limit,int kbps,bool hw,bool vk,Notify notify){
+static string run(int fd,const char *path,string codec,int limit,int kbps,bool hw,bool vk,int container,int effect,Notify notify){
     Session s;
     if(!s.pkt) throw bad_alloc();
     AVDictionary *opts=nullptr;
@@ -247,12 +250,13 @@ static string run(int fd,const char *path,string codec,int limit,int kbps,bool h
     int v=av_find_best_stream(s.in,AVMEDIA_TYPE_VIDEO,-1,-1,nullptr,0);
     check(v,"Brak wideo");
     int a=av_find_best_stream(s.in,AVMEDIA_TYPE_AUDIO,-1,-1,nullptr,0);
-    check(avformat_alloc_output_context2(&s.out,nullptr,"mp4",path),"MP4");
+    check(avformat_alloc_output_context2(&s.out,nullptr,container==2?"matroska":container==1?"mov":"mp4",path),"MP4");
     Track video,audio;
+    video.effect=effect;
     video.open(s,v,codec,limit,kbps,hw,vk);
     if(a>=0) audio.open(s,a,"",0,0,false,false);
     check(avio_open(&s.out->pb,path,AVIO_FLAG_WRITE),"Plik wynikowy");
-    check(avformat_write_header(s.out,nullptr),"Nagłówek MP4");
+    check(avformat_write_header(s.out,nullptr),"Nagłówek");
     string route=cpu()+" · "+video.dec->codec->name+" → "+codec;
     int previous=-1;
     while((status=av_read_frame(s.in,s.pkt))>=0){
@@ -269,11 +273,11 @@ static string run(int fd,const char *path,string codec,int limit,int kbps,bool h
     video.decode(nullptr);
     if(a>=0) audio.decode(nullptr);
     if(!video.packets || (a>=0&&!audio.packets)) throw runtime_error("Brak danych wyjściowych");
-    check(av_write_trailer(s.out),"Finalizacja MP4");
+    check(av_write_trailer(s.out),"Finalizacja filmu");
     check(avio_closep(&s.out->pb),"Zamknięcie pliku");
     return route+(video.usedGpu?" · Vulkan":"")+" · "+to_string(video.frames)+" kl.";
 }
-static string convert(int fd,const char *path,int mode,int size,int rate,bool vk,Notify notify){
+static string convert(int fd,const char *path,int mode,int size,int rate,bool vk,int container,int effect,Notify notify){
     string error;
     for(int pass=0;pass<3;++pass){
         if(mode==3 && pass<2) continue;
@@ -281,7 +285,7 @@ static string convert(int fd,const char *path,int mode,int size,int rate,bool vk
         active();
         if(lseek(fd,0,SEEK_SET)<0) throw runtime_error("Wybierz lokalny plik z dostępem swobodnym");
         string codec=pass==2?"mpeg4":mode==2?"hevc_mediacodec":"h264_mediacodec";
-        try { return run(fd,path,codec,size,rate,pass==0,vk,notify); }
+        try { return run(fd,path,codec,size,rate,pass==0,vk,container,effect,notify); }
         catch(const exception &e){
             error=e.what();
             fprintf(stderr,"%s: %s\n",codec.c_str(),e.what());
@@ -292,11 +296,11 @@ static string convert(int fd,const char *path,int mode,int size,int rate,bool vk
 }
 #ifdef PT_TEST
 int main(int argc,char **argv){
-    if(argc!=6) return 2;
+    if(argc!=8) return 2;
     int fd=open(argv[1],O_RDONLY);
     if(fd<0||access(argv[2],F_OK)==0) return 3;
     try{
-        auto result=convert(fd,argv[2],atoi(argv[3]),atoi(argv[4]),1800,atoi(argv[5]),[](int,string){});
+        auto result=convert(fd,argv[2],atoi(argv[3]),atoi(argv[4]),1800,atoi(argv[5]),atoi(argv[6]),atoi(argv[7]),[](int,string){});
         puts(result.c_str());
     }catch(const exception &e){fprintf(stderr,"%s\n",e.what());return 1;}
 }
@@ -304,13 +308,13 @@ int main(int argc,char **argv){
 extern "C" JNIEXPORT void JNICALL Java_dev_jorn_pocket_Native_reset(JNIEnv*,jobject){cancelled=false;}
 extern "C" JNIEXPORT void JNICALL Java_dev_jorn_pocket_Native_stop(JNIEnv*,jobject){cancelled=true;}
 extern "C" JNIEXPORT jstring JNICALL Java_dev_jorn_pocket_Native_convert(
-    JNIEnv *env,jobject self,jint fd,jstring output,jint mode,jint size,jint bitrate,jboolean vk){
+    JNIEnv *env,jobject self,jint fd,jstring output,jint mode,jint size,jint bitrate,jboolean vk,jint container,jint effect){
     auto path=env->GetStringUTFChars(output,nullptr);
     if(!path) return nullptr;
     auto method=env->GetMethodID(env->GetObjectClass(self),"progress","(ILjava/lang/String;)V");
     string result;
     try {
-        result=convert(fd,path,mode,size,bitrate,vk,[&](int p,string msg){
+        result=convert(fd,path,mode,size,bitrate,vk,container,effect,[&](int p,string msg){
             auto text=env->NewStringUTF(msg.c_str());
             env->CallVoidMethod(self,method,p,text);
             env->DeleteLocalRef(text);
