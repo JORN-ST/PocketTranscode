@@ -18,6 +18,12 @@ if [ ! -f lame.tar.gz ]; then
 fi
 echo "ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e  lame.tar.gz" | sha256sum -c
 test -f lame-3.100/configure || tar xf lame.tar.gz
+scalar=()
+vector_flags=""
+if [[ "${POCKET_SCALAR:-0}" == 1 ]]; then
+  scalar=(--disable-asm --disable-inline-asm --disable-x86asm --disable-neon)
+  vector_flags="-fno-vectorize -fno-slp-vectorize"
+fi
 for abi in ${ABIS:-armeabi-v7a arm64-v8a x86_64}; do
   case $abi in
     armeabi-v7a) triple=armv7a-linux-androideabi; arch=arm ;;
@@ -28,16 +34,16 @@ for abi in ${ABIS:-armeabi-v7a arm64-v8a x86_64}; do
   mkdir -p "$root/lame-$abi"
   cd "$root/lame-$abi"
   CC="$triple"29-clang AR=llvm-ar RANLIB=llvm-ranlib NM=llvm-nm STRIP=llvm-strip \
-    CFLAGS="-O3 -fPIC -Wno-error=implicit-function-declaration" "$root/lame-3.100/configure" \
+    CFLAGS="-O3 -fPIC $vector_flags -Wno-error=implicit-function-declaration" "$root/lame-3.100/configure" \
     --host="${triple/armv7a/arm}" --prefix="$root/$abi" --disable-shared --enable-static \
     --disable-frontend --disable-decoder --disable-gtktest --disable-nasm
   make -j"${JOBS:-3}" install
   mkdir -p "$root/build-$abi"
   cd "$root/build-$abi"
   "$root/ffmpeg-8.1.4/configure" --prefix="$root/$abi" --target-os=android --arch="$arch" \
-    --enable-cross-compile --cc="$triple"29-clang --cxx="$triple"29-clang++ \
+    "${scalar[@]}" --enable-cross-compile --cc="$triple"29-clang --cxx="$triple"29-clang++ \
     --ar=llvm-ar --nm=llvm-nm --ranlib=llvm-ranlib --strip=llvm-strip \
-    --enable-libmp3lame --extra-cflags="-O3 -I$root/$abi/include" --extra-ldflags="-L$root/$abi/lib" --disable-programs --disable-debug --disable-doc --disable-network --disable-autodetect \
+    --enable-libmp3lame --extra-cflags="-O3 $vector_flags -I$root/$abi/include" --extra-ldflags="-L$root/$abi/lib" --disable-programs --disable-debug --disable-doc --disable-network --disable-autodetect \
     --disable-everything --disable-avdevice --disable-shared --enable-static --enable-pic \
     --enable-bsf=h264_metadata,hevc_metadata --enable-jni --enable-mediacodec --enable-protocol=file,pipe,fd \
     --enable-demuxer=mov,matroska,avi,mpegts,flv,aac,mp3 --enable-muxer=mp4,mov,matroska \
@@ -47,6 +53,13 @@ for abi in ${ABIS:-armeabi-v7a arm64-v8a x86_64}; do
     --enable-filter=scale,format,aresample,aformat,transpose,hflip,vflip,setsar
   grep -q '^#define CONFIG_H264_MEDIACODEC_ENCODER 1' config_components.h
   grep -q '^#define CONFIG_LIBMP3LAME_ENCODER 1' config_components.h
-  if [[ "$abi" == armeabi-v7a ]]; then grep -q "^#define HAVE_NEON 1" config.h; fi
+  if [[ "${POCKET_SCALAR:-0}" == 1 ]]; then
+    grep -q "^#define HAVE_INLINE_ASM 0" config.h
+    grep -q "^#define HAVE_X86ASM 0" config.h
+    grep -q "^#define HAVE_NEON 0" config.h
+    cp config.h "$root/$abi/scalar-config.h"
+  elif [[ "$abi" == armeabi-v7a ]]; then
+    grep -q "^#define HAVE_NEON 1" config.h
+  fi
   make -j"${JOBS:-3}" install
 done

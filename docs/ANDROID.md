@@ -23,3 +23,7 @@ AAC 128 kb/s i MP3 192 kb/s w MP4, MOV oraz MKV, PCM w MOV/MKV, FLAC w MKV. Moż
 ## 0.7.3 • Wielowątkowość
 
 W Zaawansowanych ustaw liczbę wątków CPU lub pozostaw Auto. Auto uwzględnia logiczne rdzenie dostępne dla FFmpeg, a na 32-bitowym Androidzie przy dużych klatkach ogranicza zużycie pamięci. Podczas konwersji wyświetlane są wartości D/F/E (dekoder, filtry, koder). Filtry obrazu używają trwałej puli pracowników. Sterownik i dźwięk mają własne wątki. Komputer sam dobiera wątki FFmpeg.
+
+### Benchmark bez SIMD
+
+Osobny workflow Scalar CPU benchmark porównuje normalne biblioteki i wersję skalarną na tym samym emulatorze Androida. Wyłącza wektoryzację kodu projektu i FFmpeg, Vulkan oraz MediaCodec. Wynik zawiera trzy powtórzenia z limitem jednego wątku i Auto, medianę FPS i stosunek wydajności. Systemowe biblioteki Androida mogą nadal używać własnych optymalizacji. Zwykła aplikacja korzysta z dostępnego sprzętu.

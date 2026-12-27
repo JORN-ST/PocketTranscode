@@ -58,7 +58,9 @@ static void active() {
   }
 }
 static string cpu() {
-#if defined(__arm__) || defined(__aarch64__)
+#ifdef PT_SCALAR_TEST
+  return "CPU scalar flags=" + to_string(av_get_cpu_flags());
+#elif defined(__arm__) || defined(__aarch64__)
   return av_get_cpu_flags() & AV_CPU_FLAG_NEON ? "NEON" : "ARM";
 #else
   return "x86";
@@ -489,6 +491,14 @@ int main(int argc, char **argv) {
   if (argc < 8 || argc > 10) {
     return 2;
   }
+#ifdef PT_SCALAR_TEST
+  // Force the scalar FFmpeg path before opening any codecs.
+  av_force_cpu_flags(0);
+  if (av_get_cpu_flags() != 0 || atoi(argv[3]) != 3 || atoi(argv[5]) != 0) {
+    fprintf(stderr, "Scalar test requires CPU MPEG-4 and disabled Vulkan\n");
+    return 2;
+  }
+#endif
   int fd = open(argv[1], O_RDONLY);
   if (fd < 0 || access(argv[2], F_OK) == 0) {
     return 3;

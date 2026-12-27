@@ -1,0 +1,56 @@
+name: Scalar CPU benchmark
+on:
+  push:
+    branches: [main, ci-scalar]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scalar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ABIS: x86_64
+      JOBS: 4
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y nasm ffmpeg acl
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;30.0.16248370'
+      - uses: actions/cache@v4
+        id: normal
+        with:
+          path: native/x86_64
+          key: ffmpeg-x86_64-${{ hashFiles('scripts/ffmpeg.sh') }}
+      - if: steps.normal.outputs.cache-hit != 'true'
+        run: scripts/ffmpeg.sh
+      - uses: actions/cache@v4
+        id: scalar
+        with:
+          path: native/scalar/x86_64
+          key: ffmpeg-scalar-x86_64-${{ hashFiles('scripts/ffmpeg.sh') }}
+      - if: steps.scalar.outputs.cache-hit != 'true'
+        run: POCKET_SCALAR=1 PT_NATIVE_ROOT="$PWD/native/scalar" scripts/ffmpeg.sh
+      - name: Verify assembly disabled in scalar library
+        run: |
+          for f in HAVE_INLINE_ASM HAVE_X86ASM HAVE_NEON; do
+            grep -q "^#define $f 0" native/scalar/x86_64/scalar-config.h
+          done
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+      - name: Benchmark scalar and optimized CPU conversion on the same emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          profile: pixel_4
+          disable-animations: true
+          script: python3 scripts/benchmark-scalar.py
+      - name: Publish median FPS and ratio
+        run: cat scalar-results/benchmark.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Scalar-CPU-benchmark
+          path: scalar-results/

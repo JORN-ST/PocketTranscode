@@ -4,7 +4,7 @@
 #include <cstring>
 
 #include "row_pool.hpp"
-#if defined(__ARM_NEON)
+#if defined(__ARM_NEON) && !defined(PT_SCALAR_TEST)
 #include <arm_neon.h>
 #endif
 
@@ -16,7 +16,7 @@ inline void effectRows(AVFrame* frame, int effect, int id, int count) {
     for (int y = h * id / count; y < h * (id + 1) / count; y++) {
       auto p = frame->data[0] + y * frame->linesize[0];
       int x = 0;
-#if defined(__ARM_NEON)
+#if defined(__ARM_NEON) && !defined(PT_SCALAR_TEST)
       if (effect == 3) {
         for (; x + 16 <= w; x += 16) {
           vst1q_u8(p + x, vqsubq_u8(vdupq_n_u8(251), vld1q_u8(p + x)));
@@ -50,7 +50,7 @@ inline void effectRows(AVFrame* frame, int effect, int id, int count) {
         }
       } else if (effect == 3) {
         int x = 0;
-#if defined(__ARM_NEON)
+#if defined(__ARM_NEON) && !defined(PT_SCALAR_TEST)
         for (; x + 16 <= n; x += 16) {
           vst1q_u8(row + x, vqaddq_u8(vmvnq_u8(vld1q_u8(row + x)), vdupq_n_u8(1)));
         }

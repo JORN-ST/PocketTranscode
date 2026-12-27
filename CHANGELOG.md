@@ -6,6 +6,7 @@
 - Separate decoder, filter and encoder allocations; persistent worker pool processes independent effect rows.
 - Native plan and worker tests, emulator conversion benchmarks with JSON/CSV reports.
 - Google clang-format style and clang-tidy analysis in CI; retain lint output.
+- Dedicated scalar CPU benchmark compares normal FFmpeg to a no-assembly/no-vectorization build, with runtime CPU flags forced to zero.
 
 ## 0.7.1 — Audio selection
 
