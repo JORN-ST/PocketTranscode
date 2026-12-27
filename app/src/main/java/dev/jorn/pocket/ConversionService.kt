@@ -39,7 +39,7 @@ class ConversionService : Service() {
             .setProgress(100,p,p==0).setOnlyAlertOnce(true).setOngoing(true)
             .addAction(Notification.Action.Builder(null,"Anuluj",stop).build()).build()
     }
-    private fun cancel() { aborted = true; Native.stop(); scope.launch { Desktop.abort() } }
+    private fun cancel() { aborted = true; Native.stop(); scope.launch { Desktop.abort(); DriveUpload.abort() } }
     override fun onBind(intent: Intent?) = null
     override fun onTimeout(startId: Int, fgsType: Int) { cancel(); stopSelf() }
     override fun onDestroy() { cancel(); scope.cancel(); super.onDestroy() }
@@ -52,12 +52,13 @@ class ConversionService : Service() {
         if(running) return START_NOT_STICKY
         val input = intent?.data ?: run { stopSelf(); return START_NOT_STICKY }
         manager.createNotificationChannel(NotificationChannel("video","Konwersja",NotificationManager.IMPORTANCE_LOW))
-        startForeground(12,notification(0),if(Build.VERSION.SDK_INT>=35)
+        val export=intent.action=="export"
+        startForeground(12,notification(0),if(!export && Build.VERSION.SDK_INT>=35)
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         running=true
         aborted=false
         Native.reset()
-        Native.state.value=Status(true,0,"Analiza filmu…")
+        Native.state.value=Status(true,0,if(export)"Eksport kopii…" else "Analiza filmu…")
         Native.report={ p, info ->
             Native.state.value=Status(true,p,info)
             if(p%5==0) manager.notify(12,notification(p))
@@ -65,6 +66,10 @@ class ConversionService : Service() {
         scope.launch {
             var temp: File?=null
             try {
+                if(export) {
+                    exportCopy(input,intent.getStringExtra("destination")?.let(Uri::parse))
+                    return@launch
+                }
                 val format=intent.getIntExtra("format",0)
                 val file=File.createTempFile("pocket-", "."+extensions[format],cacheDir)
                 temp=file
@@ -88,7 +93,9 @@ class ConversionService : Service() {
                 val uri=publish(file,format)
                 Native.state.value=Status(false,100,"${extensions[format].uppercase()} • ${megabytes(file.length())} • Movies/PocketTranscode\n$route",uri)
             } catch(e: Exception) {
-                Native.state.value=Status(info=if(aborted) "Anulowano" else "Błąd • ${e.message}")
+                Native.state.value=Status(info=if(aborted) "Anulowano" else if(export)
+                    "Błąd eksportu • zachowano oryginał. Spróbuj ponownie." else "Błąd • ${e.message}",
+                    result=if(export) input else null)
             } finally {
                 temp?.delete()
                 Native.report=null
@@ -100,6 +107,31 @@ class ConversionService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+    private fun exportCopy(input:Uri,destination:Uri?) {
+        val token=ExportSession.token.getAndSet(null)
+        require(input!=destination)
+        val length=contentResolver.openFileDescriptor(input,"r")?.use{it.statSize}?:-1L
+        val mime=contentResolver.getType(input)?:"video/mp4"
+        val ext=extensions.getOrNull(types.indexOf(mime))?:"mp4"
+        requireNotNull(contentResolver.openInputStream(input)).use { stream ->
+            if(destination!=null) {
+                try {
+                    requireNotNull(contentResolver.openOutputStream(destination,"w")).use { out ->
+                        copyResult(stream,out,length,{aborted}){Native.progress(it,"Zapisywanie kopii")}
+                    }
+                } catch(e:Exception){
+                    runCatching {android.provider.DocumentsContract.deleteDocument(contentResolver,destination)}
+                    throw e
+                }
+            } else {
+                DriveUpload.send(stream,length,"Pocket-${System.currentTimeMillis()}.$ext",mime,requireNotNull(token),
+                    {aborted}){Native.progress(it,"Wysyłanie do Google Drive")}
+            }
+        }
+        val text=if(destination==null)"Google Drive potwierdził zapis" else
+            "Przekazano kopię do wybranej lokalizacji. Sprawdź synchronizację w Dysku."
+        Native.state.value=Status(false,100,text,input)
     }
     private fun publish(file: File, format: Int): Uri {
         val values=ContentValues().apply {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6 — Google Drive export
+
+- Added explicit handoff to the Android Google Drive app and a system document picker with background copying, progress and cancellation.
+- Added optional Credential Manager sign-in, account switching, logout, consent revocation and direct Drive uploads under drive.file. Direct access requires a configured OAuth project.
+- Added tests for byte preservation, cancellation, short reads and upload destination checks.
+
 ## 0.5 — Studio preview · 2026-12-27
 
 - Added draggable before/after preview for a still frame, a comparison slider and a custom Android launcher mark.

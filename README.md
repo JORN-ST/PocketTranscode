@@ -1,4 +1,4 @@
-# PocketTranscode · Android 0.5
+# PocketTranscode · Android 0.6
 
 Android converter with offline local processing and optional SSH export. Kotlin and Compose for the app, C++20 with static FFmpeg libraries for video and audio. No Termux, Python or external executables needed on the phone. For the historical CLI see [v0.1](https://github.com/JORN-ST/PocketTranscode/releases/tag/v0.1).
 
@@ -42,3 +42,7 @@ For a universal APK omit both ABI restrictions. APKs are in app/build/outputs/ap
 Select **Komputer** to send the full original over SSH/SFTP. The default **Telefon** keeps the video on the device. Linux needs an existing SSH server with SFTP, a connected Tailscale network and the distribution package at /usr/bin/ffmpeg with libx264, libx265 and AAC. No PocketTranscode daemon, build tools or custom FFmpeg on the destination. See [pairing and limitations](docs/DESKTOP.md).
 
 Run the JVM command integration tests on Linux with the distribution FFmpeg package installed using ./gradlew :app:testDebugUnitTest -PpocketAbi=armeabi-v7a.
+
+## Google Drive · 0.6
+
+After conversion, use the Drive app or Android's document picker. The local result remains on your device. Verify cloud synchronization in Drive. The default preview has no embedded OAuth client. Optional in-app Google sign-in and direct uploads require developer setup. See [Drive integration](docs/GOOGLE_DRIVE.md).

@@ -142,7 +142,7 @@ class MainActivity : ComponentActivity() {
             Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
                 Image(androidx.compose.ui.res.painterResource(R.drawable.brand),null,Modifier.size(34.dp))
                 Text("  PocketTranscode",fontWeight=FontWeight.Bold,fontSize=21.sp,color=Color.White,modifier=Modifier.weight(1f))
-                Text("STUDIO   /   0.5",color=mint,fontSize=11.sp,letterSpacing=1.sp)
+                Text("STUDIO   /   0.6",color=mint,fontSize=11.sp,letterSpacing=1.sp)
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -156,6 +156,7 @@ class MainActivity : ComponentActivity() {
                     }
                     TextButton({picker.launch(arrayOf("video/*"))},enabled=enabled){Text("Zmień")}
                 }
+                GooglePanel(state.result,state.busy)
                 Options(listOf("Telefon","Komputer"),if(remote)1 else 0,enabled){ remote=it==1 }
                 if(remote){
                     Text("Cały film zostanie wysłany przez SFTP. Wybierz zaufany klucz serwera.",color=dim)
@@ -225,7 +226,9 @@ class MainActivity : ComponentActivity() {
                 extensions[format].uppercase()+"   /   "+clip.dimensions(sizes[size])+"   /   "+rate.toInt()+" Mb/s")
             if(state.busy) LinearProgressIndicator(progress={state.percent/100f},modifier=Modifier.fillMaxWidth())
             if(state.info.isNotBlank()) Text(state.info,color=if(state.info.startsWith("Błąd")) Color(0xFFFF9E94) else dim,fontSize=12.sp,maxLines=3)
-            state.result?.let { uri -> TextButton({play(uri)}){Text("Odtwórz wynik")} }
+            state.result?.let { uri ->
+                TextButton({play(uri)}){Text("Odtwórz wynik • eksport do Dysku pod podglądem")}
+            }
             Button(enabled=state.busy||(input!=null && (!remote || (peer!=null && user.matches(Regex("[a-zA-Z0-9_.-]+")) && password.isNotEmpty()))),shape=shape,modifier=Modifier.fillMaxWidth().padding(vertical=10.dp).height(54.dp),
                 onClick={
                     val service=Intent(this@MainActivity,ConversionService::class.java)
